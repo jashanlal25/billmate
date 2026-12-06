@@ -218,7 +218,7 @@ input[type=number]{-moz-appearance:textfield}
   #custInvBtn{width:100%}
   /* Item search: full-width input + collapsed action buttons */
   .item-search-row{flex-wrap:wrap}
-  .item-search-row .item-search-wrap{flex:1 1 0!important;min-width:0;order:1}
+  .item-search-row .item-search-wrap{flex:1 1 100%!important;order:1}
   .item-action-btns{display:none!important}
   .mob-more-btn{display:flex!important}
   .mob-actions-row{display:none;width:100%;gap:8px;order:3;flex-wrap:wrap}
@@ -302,7 +302,6 @@ function setTaxBreakdown(enabled){
   .invoice-controls{
     position:sticky;top:88px;z-index:210;
     background:var(--card);border-radius:16px;padding:10px 12px;
-    padding-right:max(12px,calc(36px - 1vw));
     box-shadow:var(--shadow)
   }
   .invoice-controls .panel-title{margin-bottom:6px}
