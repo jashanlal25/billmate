@@ -218,7 +218,7 @@ input[type=number]{-moz-appearance:textfield}
   #custInvBtn{width:100%}
   /* Item search: full-width input + collapsed action buttons */
   .item-search-row{flex-wrap:wrap}
-  .item-search-row .item-search-wrap{flex:1 1 100%!important;order:1}
+  .item-search-row .item-search-wrap{flex:1 1 0!important;min-width:0;order:1}
   .item-action-btns{display:none!important}
   .mob-more-btn{display:flex!important}
   .mob-actions-row{display:none;width:100%;gap:8px;order:3;flex-wrap:wrap}
@@ -294,6 +294,32 @@ function setTaxBreakdown(enabled){
 </script>
 <link rel="stylesheet" href="/static/css/common.css?v=20261003-header">
 <script src="/static/js/account-dialog.js?v=20261003-account"></script>
+<style>
+@media screen and (max-width:900px){
+  html,body{overflow-x:clip}
+  .layout{display:flex;flex-direction:column;gap:0}
+  .invoice-builder,.invoice-builder>.panel{display:contents}
+  .invoice-controls{
+    position:sticky;top:88px;z-index:210;
+    background:var(--card);border-radius:16px;padding:10px 12px;
+    padding-right:max(12px,calc(36px - 1vw));
+    box-shadow:var(--shadow)
+  }
+  .invoice-controls .panel-title{margin-bottom:6px}
+  .invoice-controls .cust-row{gap:5px;margin-bottom:4px}
+  .invoice-controls .cust-search{min-width:0;width:0;padding-inline:8px}
+  .invoice-controls #custPhone{width:clamp(76px,24vw,128px)!important;padding-inline:6px!important}
+  .invoice-controls .item-search-row{margin-bottom:6px!important}
+  .invoice-controls .bill-line-search{margin:0}
+  #billSearchStatus:empty{display:none}
+  #linesTable{background:var(--card);border-radius:12px}
+  .layout>.summary-card{margin-top:12px}
+  .invoice-controls:has(#customItemBar:not([style*="display:none"]):not([style*="display: none"])){position:relative;top:auto}
+}
+@media screen and (max-width:900px) and (max-height:440px){
+  .invoice-controls{position:relative;top:auto}
+}
+</style>
 </head>
 <body>
 {% include "_header.html" %}
@@ -302,8 +328,9 @@ function setTaxBreakdown(enabled){
 <div id="demandImportNotice" role="status" style="display:none;background:var(--card);color:var(--text);padding:14px 18px;border:1.5px solid var(--accent);border-radius:12px;margin-bottom:14px;line-height:1.5"></div>
 <div class="layout">
   <!-- LEFT: Bill Builder -->
-  <div>
+  <div class="invoice-builder">
     <div class="panel">
+      <div class="invoice-controls">
       <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center">
         <span>New Invoice</span>
         <span id="itemCountBadge" style="display:none;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font-size:.75em;padding:3px 10px;border-radius:20px;font-weight:700;letter-spacing:.3px">0 items</span>
@@ -381,6 +408,7 @@ function setTaxBreakdown(enabled){
       <div class="bill-line-search" role="search">
         <input id="billLineSearch" type="search" placeholder="Find item in this bill..." aria-label="Find item already added to this bill" oninput="filterBillLines()" autocomplete="off">
         <button type="button" onclick="clearBillLineSearch()" aria-label="Clear bill item search">Clear</button>
+      </div>
       </div>
       <div id="billSearchStatus" class="bill-search-status" aria-live="polite"></div>
       <div id="billSearchEmpty" class="bill-search-status" hidden>No matching items in this bill.</div>
