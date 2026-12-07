@@ -119,3 +119,14 @@ test('a quantity on a separate line identifies the item and shows the corrected 
  assert.throws(()=>parse('Tab erliplus XR 5/1000 (2)\n(1)'),/already has quantity 2/);
  assert.throws(()=>parse('(1)'),/Add the medicine name before the quantity/);
 });
+
+test('mixed quantity-last demand keeps strengths, variants and duplicate rows',()=>{
+ const input='Sy zincat od 3\nTab klaracid 500 2\nTab sodamint 100\nMothercare oil small (2)\nTab extor 5/160mg 1\nLactrogen 1 10\nTab Panadol 5 box\nTab onset 8mg 5\nTab onset 8mg 5';
+ const rows=parse(input,{detectTrailingCounts:true});
+ assert.deepEqual(rows.map(r=>[r.name,r.qty]),[
+  ['Sy zincat od','3'],['Tab klaracid 500','2'],['Tab sodamint','100'],
+  ['Mothercare oil small','2'],['Tab extor 5/160mg','1'],['Lactrogen 1','10'],
+  ['Tab Panadol','5'],['Tab onset 8mg','5'],['Tab onset 8mg','5']
+ ]);
+ assert.equal(parse('Nexum 40\nAzomax 500',{detectTrailingCounts:true})[0].qty,'');
+});

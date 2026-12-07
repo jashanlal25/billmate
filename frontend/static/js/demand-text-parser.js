@@ -32,10 +32,18 @@
     if(!rows.length)throw Error('No ITM entries found in the pasted order.');
     return rows;
   }
-  function parse(text){
+  function parse(text,{detectTrailingCounts=false}={}){
     if(/^\s*\*?ITM\*?\s*:/im.test(String(text||'')))return parseOrderMessage(text);
     const rows=[];
-    for(const [index,raw] of String(text||'').split(/\r?\n/).entries()){
+    const lines=String(text||'').split(/\r?\n/);
+    // Infer the list convention only when repeated count endings are corroborated
+    // by a strength or numbered variant followed by a separate count.
+    const nonempty=lines.map(line=>line.trim()).filter(Boolean);
+    const countEnd=/\s+(?:\d+|\(\d+\)|\d+\s+box(?:es)?)$/i;
+    const trailingList=detectTrailingCounts && nonempty.length>=2
+      && nonempty.filter(line=>countEnd.test(line)).length>nonempty.length/2
+      && nonempty.some(line=>/\d(?:mg|mcg|ml|g|%)?\s+\d+$/i.test(line));
+    for(const [index,raw] of lines.entries()){
       let line=raw.trim().replace(/^\s*(?:[-•*]\s+|\d+[.)]\s+)/,'').trim();
       if(!line)continue;
       if(/^\(\d+\)$/.test(line)){
@@ -51,7 +59,7 @@
       // Multiple dots (or an ellipsis) separate quantity; a single decimal dot does not.
       const bottleQuantity=line.match(/\s*\((\d+)\s+bottles?(?:\s+(small|large))?\s*\)\s*$/i);
       let quantity=bottleQuantity||line.match(/\s*\(+(\d+)\)\s*$/)
-        ||line.match(/[\s.\-…]+(\d+)\s*(?:pcs?|pieces?|x)\s*$/i)
+        ||line.match(/[\s.\-…]+(\d+)\s*(?:pcs?|pieces?|box(?:es)?|x)\s*$/i)
         ||line.match(/\s*(?:\.{2,}|…+|-{2,})\s*(\d+)\s*$/);
       if(quantity){
         line=line.slice(0,quantity.index).trim();
@@ -69,7 +77,7 @@
           // "Getryl 1" and "Dromax cap 500" remain names, not quantities.
           const trailing=line.match(/\s+(\d+)\s*$/);
           const name=trailing?line.slice(0,trailing.index).trim():'';
-          if(trailing&&/\d/.test(name)&&/\b(?:caps?|capsules?|tabs?|tablets?|syp|syrup|susp|suspension|inj|injection|drops?|cream|sachets?|inhaler)\.?$/i.test(name)){
+          if(trailing&&(trailingList||(/\d/.test(name)&&/\b(?:caps?|capsules?|tabs?|tablets?|syp|syrup|susp|suspension|inj|injection|drops?|cream|sachets?|inhaler)\.?$/i.test(name)))){
             quantity=trailing;
             line=name;
           }

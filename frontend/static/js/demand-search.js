@@ -74,7 +74,7 @@
         content=data.text||'';
         if(Array.isArray(data.rows)&&data.rows.length)structuredRows=data.rows;
       } else content=await file.text();
-      const parsed=structuredRows||(/\.(?:txt|pdf)$/i.test(file.name)?DemandTextParser.parse(content):parseHtml(content));
+      const parsed=structuredRows||(/\.(?:txt|pdf)$/i.test(file.name)?DemandTextParser.parse(content,{detectTrailingCounts:!isPdf}):parseHtml(content));
       if(ticket!==version) return;
       demands=parsed;
       let saved=true;
