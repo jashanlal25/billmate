@@ -342,7 +342,7 @@ function setTaxBreakdown(enabled){
       <!-- Customer -->
       <div id="custSection" style="position:relative">
         <div class="cust-row">
-          <input class="cust-search" id="custSearch" placeholder="Customer name or code (empty = Walk-in)..." oninput="searchCustomer(this.value);this.value=toTitleCase(this.value)" onkeydown="custSearchKey(event)" autocomplete="new-password">
+          <input class="cust-search" id="custSearch" placeholder="Customer name or code (empty = Walk-in)..." oninput="searchCustomer(this.value);this.value=toTitleCase(this.value)" onkeydown="custSearchKey(event)" autocomplete="off">
           <div style="display:flex;gap:4px;align-items:center;flex-shrink:0">
             <input id="custPhone" type="tel" placeholder="Phone (optional)" style="width:130px;padding:9px 10px;border:1.5px solid var(--border);border-radius:10px;background:var(--inp);color:var(--text);font-size:.82em;outline:none">
             <button type="button" onclick="pickContact()" class="contact-pick-btn" style="display:none;padding:7px 10px;border:1.5px solid var(--border);border-radius:10px;background:var(--inp);color:var(--accent);font-size:1em;cursor:pointer;flex-shrink:0" title="Pick from contacts">📇</button>
@@ -1694,6 +1694,7 @@ function toggleLineMenu(i, e){
   // close all others first
   document.querySelectorAll('.line-menu.open').forEach(m=>{ if(m.id!=='lmenu_'+i) m.classList.remove('open'); });
   document.getElementById('lmenu_'+i).classList.toggle('open');
+  queueCartLayout();
 }
 
 let _ieOriginal = null, _ieDraft = null, _ieOffers = [], _ieSearchId = 0, _ieSelectionId = 0, _ieTimer;
@@ -1798,7 +1799,9 @@ function saveItemEdit(){
   closeItemEdit(); renderLines(); recalc();
   toast('Billing item updated');
 }
-document.addEventListener('click', ()=>{ document.querySelectorAll('.line-menu.open').forEach(m=>m.classList.remove('open')); });
+document.addEventListener('click', ()=>{ document.querySelectorAll('.line-menu.open').forEach(m=>m.classList.remove('open'));
+  if(invoiceControls.classList.contains('editing-short-viewport'))queueCartLayout();
+});
 
 async function _guestSave(isDraft){
   if(!lines.length){toast('Add at least one item',true);return;}
@@ -3459,10 +3462,11 @@ medicineSearch.addEventListener('blur',()=>{
 function revealFocusedCartRow(){
   const input=document.activeElement;
   const returningToSearch=input===medicineSearch && completedCartRow?.isConnected;
-  const row=returningToSearch?completedCartRow:input.closest('#linesBody tr[data-line-index]');
+  const menu=document.querySelector('#linesBody .line-menu.open');
+  const row=menu?.closest('tr')||(returningToSearch?completedCartRow:input.closest('#linesBody tr[data-line-index]'));
   invoiceControls.classList.toggle('showing-recent-item',!!returningToSearch);
   invoiceControls.classList.remove('editing-short-viewport');
-  if(!row||input.tagName!=='INPUT'||!window.matchMedia('(max-width:900px)').matches)return;
+  if(!row||(!menu && input.tagName!=='INPUT')||!window.matchMedia('(max-width:900px)').matches)return;
   const viewport=window.visualViewport;
   const viewTop=viewport?.offsetTop||0;
   const viewBottom=viewTop+(viewport?.height||window.innerHeight);
@@ -3470,14 +3474,17 @@ function revealFocusedCartRow(){
   const sticky=getComputedStyle(invoiceControls).position==='sticky';
   const pinTop=sticky?Math.max(navBottom,parseFloat(getComputedStyle(invoiceControls).top)):navBottom;
   const gap=6;
-  if(sticky && row.offsetHeight+invoiceControls.offsetHeight+pinTop+2*gap>viewBottom){
+  const rowRect=row.getBoundingClientRect();
+  const contentHeight=menu?Math.max(rowRect.height,menu.getBoundingClientRect().bottom-rowRect.top):rowRect.height;
+  if(sticky && contentHeight+invoiceControls.offsetHeight+pinTop+2*gap>viewBottom){
     invoiceControls.classList.add('editing-short-viewport');
   }
   const top=pinTop+(sticky?invoiceControls.offsetHeight:0)+gap;
   const rect=row.getBoundingClientRect();
-  if(rect.top>=top && rect.bottom<=viewBottom-gap)return;
+  if(rect.top>=top && rect.top+contentHeight<=viewBottom-gap)return;
   // Prefer the whole card. On short screens keep the active field above the keyboard.
-  const delta=returningToSearch?rect.top-top:Math.max(rect.top-top,input.getBoundingClientRect().bottom-viewBottom+gap);
+  const targetBottom=(menu||input).getBoundingClientRect().bottom;
+  const delta=returningToSearch && !menu?rect.top-top:Math.max(rect.top-top,targetBottom-viewBottom+gap);
   window.scrollBy({top:delta,behavior:'instant'});
 }
 function queueCartLayout(){
