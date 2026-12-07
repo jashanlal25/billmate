@@ -271,10 +271,15 @@
     offerDiscounts.delete(pickerKey);
     if(selectedOffers.delete(pickerKey))selectKey(key);
     const filter=$('resultFilter');
-    if(filter.value==='missing'||(['match','review'].includes(filter.value)&&filter.value!==replacement.status))filter.value='all';
+    if(filter.value==='missing')filter.value='found';
+    else if(['match','review'].includes(filter.value)&&filter.value!==replacement.status)filter.value=replacement.status;
     render();
     updateSelectionPanel();
-    $('resultRows').querySelector(`[data-pick-key="${key}"]`)?.focus({preventScroll:true});
+    const trigger=$('resultRows').querySelector(`[data-pick-key="${key}"]`);
+    if(trigger){
+      trigger.focus({preventScroll:true});
+      requestAnimationFrame(()=>trigger.closest('tr').scrollIntoView({block:'center',behavior:'instant'}));
+    }
   });
   function render(){
     const counts={match:0,review:0,missing:0};
