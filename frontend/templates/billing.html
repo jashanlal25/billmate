@@ -2023,6 +2023,12 @@ async function importDemandSelection(){
   }
   const byId=new Map(catalog.map(item=>[String(item.id),item]));
   let added=0,skipped=0,reviewed=0,missing=0,missingWithoutTp=0,missingWithoutRetail=0;
+  function appendDemandLine(line){
+    calcLine(line);
+    _compactLines.add(line);
+    lines.push(line);
+    added++;
+  }
   for(const entry of selected){
     const qty=Number(entry&&entry.qty);
     const sourceDiscount=entry?.customerDiscount==null?null:Number(entry.customerDiscount);
@@ -2037,7 +2043,7 @@ async function importDemandSelection(){
       const sellingPrice=Number.isFinite(retail)&&retail>0?retail:0;
       const line={item_id:null,item_name:name,item_code:String(entry.code||'').trim(),qty,
         retail:sellingPrice,tp:price,disc:customerDiscount??0,bonus:customerBonus,tax:0,rate_source:'',vendor:'',lineNet:0};
-      calcLine(line);lines.push(line);added++;missing++;
+      appendDemandLine(line);missing++;
       if(!price)missingWithoutTp++;
       if(!sellingPrice)missingWithoutRetail++;
       continue;
@@ -2051,7 +2057,7 @@ async function importDemandSelection(){
       retail:Number(item.retail_price)||0,tp:Number(item.tp)||0,disc:customerDiscount??(Number(item.discount_pct)||0),
       bonus:customerBonus,supplierBonus:item.bonus_text||'',tax:Number(item.tax_pct)||0,rate_source:item.rate_source||'',
       vendor:item.vendor||'',vendor_code:item.vendor_code||'',vendor_name:item.vendor_name||'',vendor_list_no:item.vendor_list_no||'',vendor_discount_pct:item.vendor_discount_pct??null,is_global:!!item.is_global,lineNet:0};
-    calcLine(line);lines.push(line);added++;
+    appendDemandLine(line);
     if(entry.review)reviewed++;
   }
   sessionStorage.removeItem(key);

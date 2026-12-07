@@ -43,13 +43,16 @@ test('import retains existing rows and invoice identity and skips repeated inven
   const item={id:2,name:'New tablet',vendor:'B',tp:50};
   const original={item_id:1,item_name:'Original tablet',qty:3,tp:100,disc:5};
   const notice={style:{},textContent:''};let removed=false;
-  const context={document:{getElementById(){return notice;}},sessionStorage:{
-    getItem(){return JSON.stringify([{item:{id:1,name:'Original tablet',vendor:'A'},qty:3},{item,qty:2,customerDiscount:10}]);},
+  const context={_compactLines:new WeakSet(),document:{getElementById(){return notice;}},sessionStorage:{
+    getItem(){return JSON.stringify([{item:{id:1,name:'Original tablet',vendor:'A'},qty:3},{item,qty:2,customerDiscount:10},{missing:true,demandName:"Manual item",qty:1}]);},
     removeItem(){removed=true;}},lines:[original],savedInvoiceId:42,currentInv:{invoice_number:'INV-42'},
     async _fetchItems(){return[{id:1,name:'Original tablet',vendor:'A'},item];},
     calcLine(line){line.lineNet=line.qty*line.tp*(1-line.disc/100);},renderLines(){},recalc(){}};
   vm.createContext(context);vm.runInContext(importer,context);await context.importDemandSelection();
   assert.equal(context.savedInvoiceId,42);assert.equal(context.lines[0],original);
-  assert.equal(context.lines.length,2);assert.equal(context.lines[1].lineNet,90);
+  assert.equal(context._compactLines.has(original),false);
+  assert.equal(context.lines.length,3);
+  assert.ok(context.lines.slice(1).every(line=>context._compactLines.has(line)));
+ assert.equal(context.lines[1].lineNet,90);
   assert.match(notice.textContent,/INV-42/);assert.match(notice.textContent,/1 skipped/);assert.equal(removed,true);
 });
