@@ -133,13 +133,13 @@ document.addEventListener('click', e => {
 
 // === Number Input: clear on focus, restore on blur, format 2 decimals ===
 document.addEventListener('focusin', e => {
-  if (e.target.type === 'number') {
+  if (e.target.type === 'number' && !e.target.hasAttribute('data-offer-qty')) {
     e.target.dataset._prev = e.target.value;
     e.target.value = '';
   }
 });
 document.addEventListener('focusout', e => {
-  if (e.target.type === 'number') {
+  if (e.target.type === 'number' && !e.target.hasAttribute('data-offer-qty')) {
     if (e.target.value === '' || e.target.value === null) {
       e.target.value = e.target.dataset._prev || '';
     } else {
