@@ -309,7 +309,7 @@ function setTaxBreakdown(enabled){
   .invoice-controls .cust-search{min-width:0;width:0;padding-inline:8px}
   .invoice-controls #custPhone{width:clamp(76px,24vw,128px)!important;padding-inline:6px!important}
   .invoice-controls .item-search-row{margin-bottom:6px!important}
-  .invoice-controls .mob-more-btn{width:32px;height:28px;border-radius:8px;font-size:1rem;line-height:1}
+  .invoice-controls .mob-more-btn{order:0;padding:0;width:32px;height:28px;border-radius:8px;font-size:1rem;line-height:1}
   .invoice-controls .bill-line-search{margin:0}
   #billSearchStatus:empty{display:none}
   #linesTable{background:var(--card);border-radius:12px}
@@ -361,7 +361,6 @@ function setTaxBreakdown(enabled){
           <button id="addOrderBtn" onclick="toggleAddOrder()" title="New items added at top" style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid #667eea;border-radius:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;cursor:pointer;font-size:1.1em;line-height:1;transition:background .18s,border-color .18s,color .18s,transform .1s;-webkit-tap-highlight-color:transparent;user-select:none" onpointerdown="this.style.transform='scale(.9)'" onpointerup="this.style.transform=''" onpointerleave="this.style.transform=''">⬆</button>
           <button onclick="openScanModal()" title="Scan bill image to auto-fill items" style="flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;padding:0 12px;border:1.5px solid var(--border);border-radius:12px;background:linear-gradient(135deg,#667eea22,#764ba222);color:var(--accent);cursor:pointer;font-size:.82em;font-weight:700;white-space:nowrap;transition:all .18s;-webkit-tap-highlight-color:transparent" onpointerdown="this.style.transform='scale(.96)'" onpointerup="this.style.transform=''" onpointerleave="this.style.transform=''">📷 Scan Bill</button>
         </span>
-        <button class="mob-more-btn" id="mobMoreBtn" onclick="toggleMobActions(event)" title="More actions">⋯</button>
         <div class="mob-actions-row" id="mobActionsRow">
           <button id="mobBonusBtn" onclick="toggleBonus();updateMobBtnStates()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;border:1.5px solid var(--border);border-radius:12px;background:var(--inp);color:var(--sub);cursor:pointer;font-size:.82em;font-weight:700;-webkit-tap-highlight-color:transparent">B+ Bonus</button>
           <button id="mobOrderBtn" onclick="toggleAddOrder();updateMobBtnStates()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:5px;height:42px;border:1.5px solid #667eea;border-radius:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;cursor:pointer;font-size:.82em;font-weight:700;-webkit-tap-highlight-color:transparent">⬆ Order</button>
@@ -406,6 +405,7 @@ function setTaxBreakdown(enabled){
 
       <!-- Lines -->
       <div class="bill-line-search" role="search">
+        <button class="mob-more-btn" id="mobMoreBtn" onclick="toggleMobActions(event)" title="More actions">⋯</button>
         <input id="billLineSearch" type="search" placeholder="Find item in this bill..." aria-label="Find item already added to this bill" oninput="filterBillLines()" autocomplete="off">
         <button type="button" onclick="clearBillLineSearch()" aria-label="Clear bill item search">Clear</button>
       </div>
