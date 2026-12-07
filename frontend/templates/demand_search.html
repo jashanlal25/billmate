@@ -45,9 +45,8 @@
 .demand .mark-toggle input{flex:none;margin:4px 0 0;width:20px;height:20px;accent-color:var(--accent)}
 .demand .mark-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
 .demand .mark-actions .btn{white-space:normal;text-align:center}
-.demand .selected-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
-.demand .selected-row span{overflow-wrap:anywhere}
-.demand .selected-row input{width:80px;min-width:80px;padding:8px;background:var(--inp);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:16px}
+.demand .offer-qty input{width:5em;max-width:100%;min-width:0;box-sizing:border-box;padding:5px;background:var(--inp);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:16px}
+.demand .offer-qty small{display:block}
 .demand .vendor-send{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:10px}
 .demand .vendor-send input{max-width:190px;width:100%;padding:8px;background:var(--inp);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:16px}
 .demand textarea{display:block;box-sizing:border-box;width:100%;min-height:115px;margin-top:8px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--inp);color:var(--text);font:inherit;resize:vertical}
@@ -118,7 +117,7 @@
     <label class="mark-toggle"><input id="markAllMissing" type="checkbox"><span>Select all not found items</span></label>
   </div>
   <div class="mark-actions">
-    <a id="jumpToMarked" href="#selectedOffersPanel" class="btn btn-outline" hidden>Review marked items ↓</a>
+    <a id="jumpToMarked" href="#selectedOffersPanel" class="btn btn-outline" hidden>Billing and vendor actions ↓</a>
     <div id="markedCopyOptions" hidden>
       <label class="mark-toggle"><input id="adjustOfferDiscounts" type="checkbox"><span>Adjust discount per vendor offer (show −/+)</span></label>
       <label for="markedCopyReduction">Decrease copied discount by (%)</label>
@@ -134,9 +133,8 @@
   <div class="scroll"><table><thead><tr><th class="mark-col">Mark</th><th style="width:55px">No.</th><th class="names">Demand item name</th><th class="names">Vendor item name</th><th>Vendor</th><th>Supplier discount %</th><th class="offer-bonus">Bonus</th><th>TP</th><th>Demand qty</th><th>Verification</th></tr></thead><tbody id="resultRows"></tbody></table></div>
 </section>
 <section id="selectedOffersPanel" class="panel" hidden>
-  <h2>Selected demand items</h2>
+  <h2>Marked item actions</h2>
   <p id="selectedOffersCount" class="muted" role="status" aria-live="polite"></p>
-  <div id="selectedOffersList"></div>
   <button id="reviewInBilling" class="btn" type="button" disabled>Review in Billing</button>
   <p class="muted note">Choose a new invoice, a saved invoice to edit, or a pending draft. Review the added items in Billing, then save. WhatsApp opens a prepared message for each vendor; check it before sending.</p>
   <div id="selectedVendorList"></div>
@@ -162,5 +160,5 @@
 <script src="/static/js/demand-text-parser.js?v=20261126-demand-quantity-bracket"></script>
 <script src="/static/js/demand-matcher.js?v=20261126-inventory-name-variants"></script>
 <script src="/static/js/demand-billing-target.js"></script>
-<script src="/static/js/demand-search.js?v=20261125-inline-load-error"></script>
+<script src="/static/js/demand-search.js?v=20261207-inline-qty"></script>
 {% endblock %}
