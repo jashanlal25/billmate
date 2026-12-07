@@ -259,7 +259,7 @@
   function quantityField(key,demand){
     const qty=editedQuantities.get(key)??initialQty(demand);
     const context=demand.box||demand.pcs||demand.required ? `<small>${esc(demandQty(demand))}</small>` : '';
-    return `<input type="number" min="0" max="10000" step="any" inputmode="decimal" data-offer-qty="${key}" value="${esc(qty)}" aria-label="Demand quantity for ${esc(demand.name)}">${context}`;
+    return `<input type="number" min="0" max="10000" step="any" inputmode="decimal" enterkeyhint="done" data-offer-qty="${key}" value="${esc(qty)}" aria-label="Demand quantity for ${esc(demand.name)}">${context}`;
   }
   function updateSelectionPanel(){
     const enabled=$('enableDemandMarks').checked;
@@ -285,7 +285,7 @@
       ?`${entries.length} item${entries.length===1?'':'s'} marked${missing?` (${missing} not in Inventory)`:''}. Confirm any “Needs review” match before proceeding.`
       :'Mark the items you want. Items not found in Inventory will be added to Billing for manual pricing.';
     $('reviewInBilling').disabled=!entries.length||entries.some(([,s])=>!validQty(s.qty));
-    $('selectedOffersList').innerHTML=entries.map(([key,s])=>`<div class="selected-row"><span>${s.offer.status==='missing'?`<strong>${esc(s.demand.name)}</strong> · Not in Inventory; set price in Billing`:`${esc(s.demand.name)} → <strong>${esc(s.offer.item.name)}</strong> · ${esc(s.offer.item.vendor||'Vendor missing')}${s.offer.status==='review'?' · Needs review':''}`}${s.demand.discount_pct==null?'':` · Customer discount ${esc(s.demand.discount_pct)}%`}${s.demand.required?' · Lazmi':''}</span><label>Qty <input type="number" min="0.01" max="10000" step="any" inputmode="decimal" data-offer-qty="${key}" value="${esc(s.qty)}" aria-label="Quantity for ${esc(s.offer.item.name)}"></label></div>`).join('');
+    $('selectedOffersList').innerHTML=entries.map(([key,s])=>`<div class="selected-row"><span>${s.offer.status==='missing'?`<strong>${esc(s.demand.name)}</strong> · Not in Inventory; set price in Billing`:`${esc(s.demand.name)} → <strong>${esc(s.offer.item.name)}</strong> · ${esc(s.offer.item.vendor||'Vendor missing')}${s.offer.status==='review'?' · Needs review':''}`}${s.demand.discount_pct==null?'':` · Customer discount ${esc(s.demand.discount_pct)}%`}${s.demand.required?' · Lazmi':''}</span><label>Qty <input type="number" min="0.01" max="10000" step="any" inputmode="decimal" enterkeyhint="done" data-offer-qty="${key}" value="${esc(s.qty)}" aria-label="Quantity for ${esc(s.offer.item.name)}"></label></div>`).join('');
     const groups=new Map();
     for(const [,s] of entries){
       const vendor=String(s.offer.item.vendor||'').trim();
@@ -327,6 +327,11 @@
     if(mark.checked)selectKey(key);
     else selectedOffers.delete(key);
     updateSelectionPanel();
+  });
+  document.querySelector('main.demand').addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.isComposing||!e.target.matches('input[data-offer-qty]'))return;
+    e.preventDefault();
+    e.target.blur();
   });
   document.querySelector('main.demand').addEventListener('input',e=>{
     const input=e.target.closest('input[data-offer-qty]');
