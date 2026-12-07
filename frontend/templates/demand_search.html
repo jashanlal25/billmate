@@ -1,6 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Demand Search — BillMate{% endblock %}
 {% block page_styles %}
+.item-picker-trigger{max-width:100%;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;background:none;border:0;padding:3px 0;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+#offerPicker{box-sizing:border-box;width:min(94vw,32rem);max-height:80dvh;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text)}
+#offerPicker[open]{display:flex;flex-direction:column;gap:10px}
+#offerPicker::backdrop{background:#10152299}
+#offerPicker .picker-heading{display:flex;align-items:center;justify-content:space-between}
+#offerChoices{overflow:auto;overscroll-behavior:contain}
+#offerChoices button{display:block;width:100%;padding:10px;text-align:left;color:inherit;background:var(--inp);border:1px solid var(--border);border-radius:8px;margin-bottom:4px;cursor:pointer}
+#offerChoices small{display:block;margin-top:3px}
 .demand{max-width:1400px;margin:auto;color:var(--text)}
 .demand h1{color:white;margin-bottom:18px;font-size:26px}
 .demand .panel{background:var(--card);border-radius:16px;padding:20px;margin-bottom:18px}
@@ -144,6 +152,11 @@
   <div id="selectedVendorList"></div>
 </section>
 </main>
+<dialog id="offerPicker" aria-labelledby="offerPickerTitle">
+  <div class="picker-heading"><strong id="offerPickerTitle">Change item or supplier</strong><button type="button" id="closeOfferPicker" class="btn btn-outline">Close</button></div>
+  <input id="offerQuery" type="search" aria-label="Search inventory by item, code or supplier" placeholder="Search item, code or supplier" autocomplete="off">
+  <div id="offerChoices"></div>
+</dialog>
 <dialog id="demandBillingTarget" aria-labelledby="demandBillingTitle">
   <h2 id="demandBillingTitle">Where should these items go?</h2>
   <label for="demandBillingMode">Invoice option</label>
@@ -164,5 +177,5 @@
 <script src="/static/js/demand-text-parser.js?v=20261207-trailing-counts"></script>
 <script src="/static/js/demand-matcher.js?v=20261126-inventory-name-variants"></script>
 <script src="/static/js/demand-billing-target.js"></script>
-<script src="/static/js/demand-search.js?v=20261207-qty-stay"></script>
+<script src="/static/js/demand-search.js?v=20261208-offer-picker"></script>
 {% endblock %}

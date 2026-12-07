@@ -2,7 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id);
   let demands=[],results=[],currentFile=null,currentPasted=false,version=0,busy=false;
-  let copyOffers=[];
+  let copyOffers=[],catalog=[],pickerKey=null,pickerItems=[];
   const offerDiscounts=new Map();
   const editedQuantities=new Map();
   const selectedOffers=new Map(),vendorPhones=new Map();
@@ -54,7 +54,7 @@
     const ticket=++version;
     $('pastedDemandError').textContent='';
     offerDiscounts.clear();
-    demands=[];results=[];currentFile=file||null;currentPasted=pasted;
+    demands=[];results=[];catalog=[];currentFile=file||null;currentPasted=pasted;
     editedQuantities.clear();selectedOffers.clear();updateSelectionPanel();
     $('selectedDemandFile').hidden=!file;
     $('selectedDemandFile').textContent=file?(pasted?'Pasted text demand':`Attached demand file: ${file.name} (${(file.size/1024).toFixed(1)} KB)`):'';
@@ -145,6 +145,7 @@
         inventory=[...local,...inventory.filter(s=>!local.some(l=>l.name.toLowerCase()===s.name.toLowerCase()&&String(l.vendor||'').toLowerCase()===String(s.vendor||'').toLowerCase()))];
       }
       const ignore=$('ignoreShelf').checked;
+      catalog=inventory;
       const prepared=DemandMatcher.prepare(inventory,ignore);
       for(let i=0;i<demands.length;i++){
         results.push(DemandMatcher.match(demands[i],prepared,ignore));
@@ -208,6 +209,73 @@
     for(let n=index+1;n>0;n=Math.floor((n-1)/26))letters=String.fromCharCode(97+(n-1)%26)+letters;
     return letters;
   }
+  function pickerButton(key,name){
+    return `<button type="button" class="item-picker-trigger" data-pick-key="${key}" aria-haspopup="dialog" aria-label="Change item or supplier for ${esc(name)}">${esc(name)}</button>`;
+  }
+  function showPickerOptions(){
+    const [row,slot]=pickerKey.split(':');
+    const result=results[row],current=result.offers[slot]?.item;
+    const words=$('offerQuery').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const candidates=new Set(current?[current]:[]);
+    for(const offer of result.offers)candidates.add(offer.item);
+    pickerItems=[];
+    function add(item){
+      const searchable=[item.name,item.code,item.vendor,item.vendor_code,item.vendor_list_no].join(' ').toLowerCase();
+      if(words.every(word=>searchable.includes(word)))pickerItems.push(item);
+    }
+    for(const item of candidates)add(item);
+    if(words.length){
+      for(const item of catalog){
+        if(pickerItems.length>=60)break;
+        if(!candidates.has(item))add(item);
+      }
+    }
+    $('offerChoices').innerHTML=pickerItems.map((item,index)=>{
+      const sibling=result.offers.findIndex(o=>o.item===item);
+      const alreadyMarked=item!==current&&selectedOffers.has(`${row}:${sibling}`);
+      return `<button type="button" data-choice="${index}" ${alreadyMarked?'disabled':''}><strong>${esc(item.name)}</strong><small>${item===current?'Current offer · ':alreadyMarked?'Already marked · ':''}${esc(item.vendor||'No vendor')}${item.vendor_list_no?' · List '+esc(item.vendor_list_no):''} · TP ${money(item.tp)} · Discount ${money(item.discount_pct)}%</small></button>`;
+    }).join('')|| (words.length?'No matching inventory items.':'Search inventory to choose an item.');
+  }
+  $('resultRows').addEventListener('click',event=>{
+    const trigger=event.target.closest('[data-pick-key]');
+    if(!trigger)return;
+    pickerKey=trigger.dataset.pickKey;
+    $('offerQuery').value='';
+    showPickerOptions();
+    $('offerPicker').showModal();
+    $('offerQuery').focus();
+  });
+  $('offerQuery').addEventListener('input',showPickerOptions);
+  $('closeOfferPicker').addEventListener('click',()=>$('offerPicker').close());
+  $('offerChoices').addEventListener('click',event=>{
+    const choice=event.target.closest('button[data-choice]');
+    if(!choice||choice.disabled)return;
+    const [row,slot]=pickerKey.split(':');
+    const result=results[row],index=slot==='missing'?0:Number(slot);
+    const item=pickerItems[Number(choice.dataset.choice)],previous=result.offers[index];
+    $('offerPicker').close();
+    if(previous?.item===item)return;
+    const sibling=result.offers.findIndex(o=>o.item===item);
+    const replacement=sibling>=0?result.offers[sibling]:{item,status:'review',reason:'Manually selected. Verify medicine name, form, strength and pack size.'};
+    if(sibling>=0){
+      result.offers[sibling]=previous;
+      offerDiscounts.delete(`${row}:${sibling}`);
+    }
+    result.offers[index]=replacement;
+    result.status=result.offers.some(o=>o.status==='match')?'match':'review';
+    const key=`${row}:${index}`;
+    if(key!==pickerKey&&editedQuantities.has(pickerKey)){
+      editedQuantities.set(key,editedQuantities.get(pickerKey));
+      editedQuantities.delete(pickerKey);
+    }
+    offerDiscounts.delete(pickerKey);
+    if(selectedOffers.delete(pickerKey))selectKey(key);
+    const filter=$('resultFilter');
+    if(filter.value==='missing'||(['match','review'].includes(filter.value)&&filter.value!==replacement.status))filter.value='all';
+    render();
+    updateSelectionPanel();
+    $('resultRows').querySelector(`[data-pick-key="${key}"]`)?.focus({preventScroll:true});
+  });
   function render(){
     const counts={match:0,review:0,missing:0};
     results.forEach(r=>counts[r.status]++);
@@ -239,12 +307,12 @@
       });
       if(!offers.length){
         const key=`${dIndex}:missing`;
-        rows.push(`<tr class="group-start"><td class="mark-col" data-label="Mark"><input class="mark-offer" type="checkbox" data-offer-key="${key}" aria-label="Mark ${esc(result.demand.name)} as not in Inventory" ${selectedOffers.has(key)?'checked':''}></td><td class="offer-number" data-label="No.">${visibleItems}</td><td class="names" data-label="Demand item name">${esc(result.demand.name)}</td><td class="names" data-label="Vendor item name">Not found</td><td class="offer-vendor" data-label="Vendor">—</td><td class="offer-discount" data-label="Supplier discount %">—</td><td class="offer-bonus" data-label="Bonus">—</td><td class="offer-tp" data-label="TP">${money(result.demand.tp)}</td><td class="offer-qty" data-label="Demand qty">${quantityField(key,result.demand)}</td><td class="offer-verification" data-label="Verification">Use supplied code and price in Billing</td></tr>`);continue;
+        rows.push(`<tr class="group-start"><td class="mark-col" data-label="Mark"><input class="mark-offer" type="checkbox" data-offer-key="${key}" aria-label="Mark ${esc(result.demand.name)} as not in Inventory" ${selectedOffers.has(key)?'checked':''}></td><td class="offer-number" data-label="No.">${visibleItems}</td><td class="names" data-label="Demand item name">${pickerButton(key,result.demand.name)}</td><td class="names" data-label="Vendor item name">${pickerButton(key,"Not found")}</td><td class="offer-vendor" data-label="Vendor">—</td><td class="offer-discount" data-label="Supplier discount %">—</td><td class="offer-bonus" data-label="Bonus">—</td><td class="offer-tp" data-label="TP">${money(result.demand.tp)}</td><td class="offer-qty" data-label="Demand qty">${quantityField(key,result.demand)}</td><td class="offer-verification" data-label="Verification">Use supplied code and price in Billing</td></tr>`);continue;
       }
       offers.forEach((o,i)=>{
         const key=`${dIndex}:${result.offers.indexOf(o)}`;
         const copyIndex=copyOffers.push(offerCopyText(o,perOfferDiscountsEnabled()?copyReductionFor(o,key):0))-1;
-        rows.push(`<tr class="${i===0?'group-start':''}"><td class="mark-col" data-label="Mark"><input class="mark-offer" type="checkbox" data-offer-key="${key}" aria-label="Mark ${esc(o.item.name)} from ${esc(o.item.vendor||'unspecified vendor')}" ${selectedOffers.has(key)?'checked':''}></td><td class="offer-number" data-label="No.">${visibleItems}.${offerLetter(i)}</td><td class="names" data-label="Demand item name">${esc(result.demand.name)}</td><td class="names" data-label="Vendor item name">${esc(o.item.name)}<button type="button" class="copy-offer" data-copy-offer="${copyIndex}" aria-label="Copy ${esc(o.item.name)} and discount">Copy</button>${offerDiscountControls(o,key)}</td><td class="offer-vendor" data-label="Vendor">${esc(o.item.vendor||'Not specified')}</td><td class="offer-discount" data-label="Supplier discount %">${money(o.item.discount_pct)}</td><td class="offer-bonus" data-label="Bonus">${esc(o.item.bonus_text||'—')}</td><td class="offer-tp" data-label="TP">${money(o.item.tp)}</td><td class="offer-qty" data-label="Demand qty">${quantityField(key,result.demand)}</td><td class="offer-verification" data-label="Verification"><div class="${o.status==='review'?'review':''}"><strong>${o.status==='review'?'Needs review':'Matching details'}</strong><p class="note">${esc(o.reason)}</p>${o.item.bonus_text?`<p class="note bonus-detail">Bonus: ${esc(o.item.bonus_text)}</p>`:''}</div></td></tr>`);
+        rows.push(`<tr class="${i===0?'group-start':''}"><td class="mark-col" data-label="Mark"><input class="mark-offer" type="checkbox" data-offer-key="${key}" aria-label="Mark ${esc(o.item.name)} from ${esc(o.item.vendor||'unspecified vendor')}" ${selectedOffers.has(key)?'checked':''}></td><td class="offer-number" data-label="No.">${visibleItems}.${offerLetter(i)}</td><td class="names" data-label="Demand item name">${pickerButton(key,result.demand.name)}</td><td class="names" data-label="Vendor item name">${pickerButton(key,o.item.name)}<button type="button" class="copy-offer" data-copy-offer="${copyIndex}" aria-label="Copy ${esc(o.item.name)} and discount">Copy</button>${offerDiscountControls(o,key)}</td><td class="offer-vendor" data-label="Vendor">${esc(o.item.vendor||'Not specified')}</td><td class="offer-discount" data-label="Supplier discount %">${money(o.item.discount_pct)}</td><td class="offer-bonus" data-label="Bonus">${esc(o.item.bonus_text||'—')}</td><td class="offer-tp" data-label="TP">${money(o.item.tp)}</td><td class="offer-qty" data-label="Demand qty">${quantityField(key,result.demand)}</td><td class="offer-verification" data-label="Verification"><div class="${o.status==='review'?'review':''}"><strong>${o.status==='review'?'Needs review':'Matching details'}</strong><p class="note">${esc(o.reason)}</p>${o.item.bonus_text?`<p class="note bonus-detail">Bonus: ${esc(o.item.bonus_text)}</p>`:''}</div></td></tr>`);
       });
     }
     $('visibleResultCount').textContent=`Showing ${visibleItems} demand item${visibleItems===1?'':'s'}${visibleOffers?` and ${visibleOffers} vendor offer${visibleOffers===1?'':'s'}`:''} below.`;
