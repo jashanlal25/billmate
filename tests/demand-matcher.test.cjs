@@ -225,3 +225,17 @@ test('Norsalin demand surfaces the exact S.K.R. nasal spray listing for review',
  assert.deepEqual(result.offers.map(o=>[o.item.code,o.status]),[['ITM4440','review']]);
  assert.match(result.offers[0].reason,/P variant/);
 });
+
+test('small shorthand keeps confirmed and unspecified sizes distinct across suppliers',()=>{
+ const stock=m.prepare(['Pyodine solution bottle small','Pyodine solution','Pyodine solution large'].map(n=>offer(n,'V')));
+ const rows=m.match({name:'Pyodine (S)'},stock).offers;
+ assert.equal(rows.length,2);
+ assert.equal(rows.find(o=>o.item.name.endsWith('small')).sizeConfirmed,true);
+ assert.equal(rows.find(o=>o.item.name==='Pyodine solution').status,'review');
+ assert(!rows.some(o=>o.item.name.endsWith('large')));
+});
+test('shorter brand search handles spacing and a spelling difference without dropping form or strength',()=>{
+ const stock=m.prepare(['Leader Plex syrup 50mg','Leader Plex tablet 50mg','Leader Plex syrup 100mg','Leader Plex Plus syrup 50mg'].map(n=>offer(n,'V')));
+ const rows=m.match({name:'Lederplex syp 50mg'},stock).offers;
+ assert.deepEqual(rows.map(o=>[o.item.name,o.status]),[['Leader Plex syrup 50mg','review']]);
+});

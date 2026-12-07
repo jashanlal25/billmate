@@ -137,7 +137,7 @@
     </div>
     <button id="copyMarkedOffers" type="button" class="btn btn-outline" disabled hidden>Copy marked items</button>
   </div>
-  <div class="controls"><label for="resultFilter">Show</label><select id="resultFilter"><option value="found">Found offers</option><option value="all">All demand items</option><option value="match">Matching offers</option><option value="review">Needs review</option><option value="missing">Not found</option></select><label for="resultSort">Sort offers</label><select id="resultSort"><option value="tp">Lowest TP</option><option value="discount">Highest discount</option><option value="vendor">Vendor name</option></select></div>
+  <div class="controls"><label for="resultFilter">Show</label><select id="resultFilter"><option value="found">Found offers</option><option value="all">All demand items</option><option value="match">Matching offers</option><option value="review">Needs review</option><option value="missing">Not found</option></select><label for="resultSort">Sort offers</label><select id="resultSort"><option value="tp">Lowest TP</option><option value="discount" selected>Highest discount</option><option value="vendor">Vendor name</option></select></div>
   <p id="visibleResultCount" class="muted note" role="status" aria-live="polite"></p>
   <p id="copyFeedback" class="muted note" role="status" aria-live="polite"></p>
   <p class="muted note">Compare pack sizes before ordering. “Not found” means no compatible name was found in the uploaded inventory, not a stock guarantee.</p>
@@ -175,7 +175,7 @@
 {% block scripts %}
 <script src="/static/share-store.js"></script>
 <script src="/static/js/demand-text-parser.js?v=20261207-trailing-counts"></script>
-<script src="/static/js/demand-matcher.js?v=20261126-inventory-name-variants"></script>
+<script src="/static/js/demand-matcher.js?v=20261208-short-name"></script>
 <script src="/static/js/demand-billing-target.js"></script>
-<script src="/static/js/demand-search.js?v=20261208-found-order"></script>
+<script src="/static/js/demand-search.js?v=20261208-short-name"></script>
 {% endblock %}

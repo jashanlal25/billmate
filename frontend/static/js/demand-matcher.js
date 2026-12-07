@@ -14,6 +14,7 @@
   function profile(name, ignoreShelf=false, isDemand=false){
     let text=String(name||'').toLowerCase().normalize('NFKC');
     if(ignoreShelf) text=text.replace(/\s+[a-z]-\d+\s*$/i,'');
+    text=text.replace(/\(\s*([sml])\s*\)/g,(_,size)=>' '+({s:'small',m:'medium',l:'large'}[size])+' ');
     const notes=[];
     const formCorrections=[];
     text=text.replace(/\binjectionn+\b/g, value=>{formCorrections.push(value);return 'injection';});
@@ -59,7 +60,8 @@
     }
     const combinedStrength=(text.match(/\b\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?/g)||[])
       .map(value=>value.replace(/\s+/g,'')).sort();
-    return {form,edition,numbers,specs,words,pack,brand,combinedStrength,notes,formCorrections,ambiguousLiquid,plus:/\+/.test(text),key:[...new Set(tokens)].sort().join(' ')};
+    const brandWords=tokens.filter(t=>words.includes(t)&&!packLabels.has(t)&&!['bottle','bottles','tube','tubes'].includes(t));
+    return {brandWords,form,edition,numbers,specs,words,pack,brand,combinedStrength,notes,formCorrections,ambiguousLiquid,plus:/\+/.test(text),key:[...new Set(tokens)].sort().join(' ')};
   }
   function distance(a,b){
     let prev=Array.from({length:b.length+1},(_,i)=>i);
@@ -148,7 +150,27 @@
     const offers=[];
     for(const entry of inventory){
       const result=compare(p,entry.profile);
-      if(result) offers.push({...result,item:entry.item});
+      if(result) offers.push({...result,item:entry.item,sizeConfirmed:!!p.pack.length&&same(p.pack,entry.profile.pack)});
+    }
+    // If direct offers are missing, compare the shorter brand while retaining
+    // the original form, strength, edition and pack conflict checks.
+    const needFallback=!offers.length;
+    if((needFallback||p.pack.length)&&p.brandWords.length){
+      const existing=new Set(offers.map(o=>o.item));
+      const brand=p.brandWords.join('');
+      for(const entry of inventory){
+        const v=entry.profile;
+        if(existing.has(entry.item)||!v.brandWords.length)continue;
+        const other=v.brandWords.join('');
+        const splitSpelling=p.brandWords.length!==v.brandWords.length&&brand.length>=7&&
+          Math.abs(brand.length-other.length)<=1&&brand[0]===other[0]&&distance(brand,other)<=1;
+        if(brand!==other&&!splitSpelling)continue;
+        const checked=compare({...p,words:[brand]}, {...v,words:[brand]});
+        if(!checked)continue;
+        const reason=['Shorter name match',checked.reason,'Verify the vendor item'];
+        if(p.pack.length&&!v.pack.length)reason.push('Vendor size unspecified');
+        offers.push({item:entry.item,status:'review',reason:reason.join('. '),sizeConfirmed:!!p.pack.length&&same(p.pack,v.pack)});
+      }
     }
     return {demand,offers,status:offers.some(o=>o.status==='match')?'match':offers.length?'review':'missing'};
   }

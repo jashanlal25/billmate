@@ -343,9 +343,10 @@
       if(!offers.length&&filter!=='all'&&!(filter==='missing'&&result.status==='missing'))continue;
       visibleItems++;visibleOffers+=offers.length;
       offers.sort((a,b)=>{
+        if(Boolean(a.sizeConfirmed)!==Boolean(b.sizeConfirmed))return a.sizeConfirmed?-1:1;
         if(a.status!==b.status) return a.status==='match' ? -1 : 1;
         if(sort==='vendor')return String(a.item.vendor||'').localeCompare(String(b.item.vendor||''));
-        if(sort==='discount')return Number(b.item.vendor_discount_pct||0)-Number(a.item.vendor_discount_pct||0);
+        if(sort==='discount')return (b.item.vendor_discount_pct??-Infinity)-(a.item.vendor_discount_pct??-Infinity);
         return tpValue(a.item.tp)-tpValue(b.item.tp);
       });
       if(!offers.length){
