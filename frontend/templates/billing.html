@@ -304,6 +304,7 @@ function setTaxBreakdown(enabled){
     background:var(--card);border-radius:16px;padding:10px 12px;
     box-shadow:var(--shadow)
   }
+  .invoice-controls.showing-recent-item{position:sticky;top:88px}
   .invoice-controls.editing-short-viewport > :not(.item-search-row){display:none}
   .invoice-controls.editing-short-viewport .item-search-row{margin:0!important}
   .invoice-controls .panel-title{margin-bottom:6px}
@@ -3445,9 +3446,21 @@ function applyScanResults(){
 // Native focus scrolling cannot account for the invoice toolbar covering a cart row.
 const invoiceControls=document.querySelector('.invoice-controls');
 let cartLayoutFrame=0;
+let completedCartRow=null;
+const medicineSearch=document.getElementById('itemSearch');
+medicineSearch.addEventListener('focus',event=>{
+  completedCartRow=event.relatedTarget?.closest('#linesBody tr[data-line-index]')||null;
+  queueCartLayout();
+});
+medicineSearch.addEventListener('blur',()=>{
+  completedCartRow=null;
+  queueCartLayout();
+});
 function revealFocusedCartRow(){
   const input=document.activeElement;
-  const row=input.closest('#linesBody tr[data-line-index]');
+  const returningToSearch=input===medicineSearch && completedCartRow?.isConnected;
+  const row=returningToSearch?completedCartRow:input.closest('#linesBody tr[data-line-index]');
+  invoiceControls.classList.toggle('showing-recent-item',!!returningToSearch);
   invoiceControls.classList.remove('editing-short-viewport');
   if(!row||input.tagName!=='INPUT'||!window.matchMedia('(max-width:900px)').matches)return;
   const viewport=window.visualViewport;
@@ -3464,7 +3477,7 @@ function revealFocusedCartRow(){
   const rect=row.getBoundingClientRect();
   if(rect.top>=top && rect.bottom<=viewBottom-gap)return;
   // Prefer the whole card. On short screens keep the active field above the keyboard.
-  const delta=Math.max(rect.top-top,input.getBoundingClientRect().bottom-viewBottom+gap);
+  const delta=returningToSearch?rect.top-top:Math.max(rect.top-top,input.getBoundingClientRect().bottom-viewBottom+gap);
   window.scrollBy({top:delta,behavior:'instant'});
 }
 function queueCartLayout(){
