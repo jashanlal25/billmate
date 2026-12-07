@@ -285,6 +285,7 @@
       ?`${entries.length} item${entries.length===1?'':'s'} marked${missing?` (${missing} not in Inventory)`:''}. Confirm any “Needs review” match before proceeding.`
       :'Mark the items you want. Items not found in Inventory will be added to Billing for manual pricing.';
     $('reviewInBilling').disabled=!entries.length||entries.some(([,s])=>!validQty(s.qty));
+    $('selectedOffersList').innerHTML=entries.map(([key,s])=>`<div class="selected-row"><span>${s.offer.status==='missing'?`<strong>${esc(s.demand.name)}</strong> · Not in Inventory; set price in Billing`:`${esc(s.demand.name)} → <strong>${esc(s.offer.item.name)}</strong> · ${esc(s.offer.item.vendor||'Vendor missing')}${s.offer.status==='review'?' · Needs review':''}`}${s.demand.discount_pct==null?'':` · Customer discount ${esc(s.demand.discount_pct)}%`}${s.demand.required?' · Lazmi':''}</span><label>Qty <input type="number" min="0.01" max="10000" step="any" inputmode="decimal" data-offer-qty="${key}" value="${esc(s.qty)}" aria-label="Quantity for ${esc(s.offer.item.name)}"></label></div>`).join('');
     const groups=new Map();
     for(const [,s] of entries){
       const vendor=String(s.offer.item.vendor||'').trim();
@@ -327,13 +328,16 @@
     else selectedOffers.delete(key);
     updateSelectionPanel();
   });
-  $('resultRows').addEventListener('input',e=>{
+  document.querySelector('main.demand').addEventListener('input',e=>{
     const input=e.target.closest('input[data-offer-qty]');
     if(!input)return;
     editedQuantities.set(input.dataset.offerQty,input.value);
     const selected=selectedOffers.get(input.dataset.offerQty);
     if(!selected)return;
     selected.qty=input.value;
+    const otherList=input.closest('#selectedOffersList')?$('resultRows'):$('selectedOffersList');
+    const otherInput=otherList.querySelector(`input[data-offer-qty="${input.dataset.offerQty}"]`);
+    if(otherInput)otherInput.value=input.value;
     const invalid=[...selectedOffers.values()].some(s=>!validQty(s.qty));
     $('reviewInBilling').disabled=invalid;
     for(const button of $('selectedVendorList').querySelectorAll('button[data-send-vendor],button[data-copy-vendor]')){
