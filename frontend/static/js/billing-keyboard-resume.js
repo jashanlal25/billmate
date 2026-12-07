@@ -61,6 +61,8 @@
       // Ask the scoped native bridge after restoring this exact editor.
       if (root.BillMateNativeKeyboard && typeof root.BillMateNativeKeyboard.postMessage === 'function') {
         try { root.BillMateNativeKeyboard.postMessage('show'); } catch (_) {}
+      } else if (root.navigator?.virtualKeyboard) {
+        try { root.navigator.virtualKeyboard.show(); } catch (_) {}
       }
     }, 80);
   }
@@ -93,6 +95,8 @@
   root.addEventListener('billmate:app-pause', suspend);
   root.addEventListener('billmate:app-resume', resume);
   root.addEventListener('billmate:keyboard-dismissed', function () {
+    // Android also hides the IME when another app takes the foreground.
+    if (away || doc.hidden || !doc.hasFocus()) return;
     pending = null;
     dismissed = true;
     cancelTimers();

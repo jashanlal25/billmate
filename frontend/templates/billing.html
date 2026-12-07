@@ -304,6 +304,12 @@ function setTaxBreakdown(enabled){
     background:var(--card);border-radius:16px;padding:10px 12px;
     box-shadow:var(--shadow)
   }
+  .invoice-controls:has(#itemDropdown.open) > :not(.item-search-row){display:none}
+  body:has(#itemDropdown.open){padding-top:8px!important}
+  body:has(#itemDropdown.open)>.nav{visibility:hidden}
+  .invoice-controls:has(#itemDropdown.open){position:sticky;top:4px}
+  #itemDropdown.open{max-height:var(--suggestions-height,45vh);overscroll-behavior:contain}
+  #itemDropdown .dd-item{padding:6px 10px;min-height:40px}
   .invoice-controls.showing-recent-item{position:sticky;top:88px}
   .invoice-controls.editing-short-viewport > :not(.item-search-row){display:none}
   .invoice-controls.editing-short-viewport .item-search-row{margin:0!important}
@@ -3487,9 +3493,20 @@ function revealFocusedCartRow(){
   const delta=returningToSearch && !menu?rect.top-top:Math.max(rect.top-top,targetBottom-viewBottom+gap);
   window.scrollBy({top:delta,behavior:'instant'});
 }
+const suggestions=document.getElementById('itemDropdown');
+function sizeSuggestions(){
+  if(!suggestions.classList.contains('open')||!window.matchMedia('(max-width:900px)').matches)return;
+  const viewport=window.visualViewport;
+  const bottom=viewport?viewport.offsetTop+viewport.height:window.innerHeight;
+  const height=Math.max(0,Math.floor(bottom-suggestions.getBoundingClientRect().top-6));
+  suggestions.style.setProperty('--suggestions-height',height+'px');
+}
+new MutationObserver(sizeSuggestions).observe(suggestions,{attributes:true,attributeFilter:['class']});
+window.visualViewport?.addEventListener('scroll',sizeSuggestions);
+window.addEventListener('scroll',sizeSuggestions,{passive:true});
 function queueCartLayout(){
   cancelAnimationFrame(cartLayoutFrame);
-  cartLayoutFrame=requestAnimationFrame(revealFocusedCartRow);
+  cartLayoutFrame=requestAnimationFrame(()=>{revealFocusedCartRow();sizeSuggestions();});
 }
 document.getElementById('linesBody').addEventListener('focusin',queueCartLayout);
 document.getElementById('linesBody').addEventListener('focusout',queueCartLayout);
@@ -3648,6 +3665,6 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(u && _isBillMateNative()) u.style.display='flex';
 });
 </script>
-<script src="/static/js/billing-keyboard-resume.js?v=20261028-native15"></script>
+<script src="/static/js/billing-keyboard-resume.js?v=20261208-resume"></script>
 </body>
 </html>

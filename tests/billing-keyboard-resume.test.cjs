@@ -160,3 +160,13 @@ test('APK return does not reopen the keyboard when a dialog covers Billing', () 
   s.window.emit('billmate:app-resume'); s.tick();
   assert.deepEqual(calls, []);
 });
+
+test('browser return requests its keyboard even when Android hid it during suspension', () => {
+  const s = setup();
+  let requests = 0;
+  s.window.navigator = {virtualKeyboard: {show() { requests++; }}};
+  s.resize(450); s.leave(); s.window.emit('billmate:keyboard-dismissed'); s.resize(800); s.back();
+  assert.equal(requests, 1);
+  assert.equal(s.field.value, 'panad');
+  assert.equal(s.field.selectionStart, 3);
+});
