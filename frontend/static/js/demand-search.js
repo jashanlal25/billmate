@@ -2,6 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id);
   let demands=[],results=[],currentFile=null,currentPasted=false,version=0,busy=false;
+  let resolutionSequence=0;
   let copyOffers=[],catalog=[],pickerKey=null,pickerItems=[];
   const offerDiscounts=new Map();
   const editedQuantities=new Map();
@@ -114,7 +115,7 @@
     await load(new File([text],'Pasted demand.txt',{type:'text/plain'}),true);
   });
   $('ignoreShelf').addEventListener('change',()=>{
-    results=[];$('demandResults').hidden=true;
+    $('demandResults').hidden=true;
     if(demands.length) status('Matching option changed. Tap Run Search to update results.');
   });
   $('clearDemand').addEventListener('click',async()=>{
@@ -132,8 +133,7 @@
   });
   $('runDemand').addEventListener('click',async()=>{
     if(busy||!demands.length)return;
-    busy=true;controls();offerDiscounts.clear();results=[];$('demandResults').hidden=true;
-    editedQuantities.clear();selectedOffers.clear();updateSelectionPanel();
+    busy=true;controls();$('demandResults').hidden=true;
     status('Loading all vendor inventory…');
     try{
       const response=await fetch('/api/items',{cache:'no-store',headers:{Accept:'application/json'}});
@@ -145,21 +145,56 @@
         inventory=[...local,...inventory.filter(s=>!local.some(l=>l.name.toLowerCase()===s.name.toLowerCase()&&String(l.vendor||'').toLowerCase()===String(s.vendor||'').toLowerCase()))];
       }
       const ignore=$('ignoreShelf').checked;
-      catalog=inventory;
+      const nextResults=[];
       const prepared=DemandMatcher.prepare(inventory,ignore);
       for(let i=0;i<demands.length;i++){
-        results.push(DemandMatcher.match(demands[i],prepared,ignore));
+        nextResults.push(DemandMatcher.match(demands[i],prepared,ignore));
         if(i%10===0){status(`Searching ${i+1} of ${demands.length} demand items…`);await new Promise(resolve=>setTimeout(resolve,0));}
       }
+      restoreDemandEdits(nextResults,inventory);
+      catalog=inventory;
       $('demandPreview').open=false;$('demandResults').hidden=false;
       status(`Search complete across ${inventory.length} inventory entries. No inventory was changed.`);
       $('resultFilter').value=results.some(r=>r.offers.length)?'found':'missing';
       updateSelectionPanel();
       render();
       requestAnimationFrame(()=>$('demandResults').scrollIntoView({block:'start',behavior:'smooth'}));
-    }catch(e){results=[];status(e.message||'Search failed. Please retry.');}
+    }catch(e){status(e.message||'Search failed. Please retry.');}
     finally{busy=false;controls();}
   });
+  function inventoryKey(item){
+    return JSON.stringify([item.id??null,item.code,item.name,item.vendor,item.vendor_code,item.vendor_list_no]);
+  }
+  function restoreDemandEdits(nextResults,inventory){
+    const byItem=new Map(inventory.map(item=>[inventoryKey(item),item]));
+    const saved=[];
+    for(const [row,old] of results.entries()){
+      const next=nextResults[row];
+      if(!next)continue;
+      for(const [index,offer] of old.offers.entries()){
+        const key=`${row}:${index}`;
+        if(!old.resolvedOrder&&!offer.manual&&!editedQuantities.has(key)&&!offerDiscounts.has(key)&&!selectedOffers.has(key))continue;
+        const item=byItem.get(inventoryKey(offer.item));
+        if(!item)continue;
+        let slot=next.offers.findIndex(candidate=>candidate.item===item);
+        if(slot<0&&(old.resolvedOrder||offer.manual))slot=next.offers.push({...offer,item})-1;
+        if(slot>=0){
+          next.resolvedOrder=old.resolvedOrder;
+          saved.push([key,`${row}:${slot}`]);
+        }
+      }
+      if(!old.offers.length&&!next.offers.length)saved.push([`${row}:missing`,`${row}:missing`]);
+      next.status=next.offers.some(o=>o.status==='match')?'match':next.offers.length?'review':'missing';
+    }
+    const edits=saved.map(([from,key])=>({key,qty:editedQuantities.get(from),discount:offerDiscounts.get(from),marked:selectedOffers.has(from)}));
+    results=nextResults;
+    editedQuantities.clear();offerDiscounts.clear();selectedOffers.clear();
+    for(const {key,qty,discount,marked} of edits){
+      if(qty!==undefined)editedQuantities.set(key,qty);
+      if(discount!==undefined)offerDiscounts.set(key,discount);
+      if(marked)selectKey(key);
+    }
+  }
   const money=v=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toFixed(2);
   const tpValue=v=>v==null||v===''||!Number.isFinite(Number(v))?Infinity:Number(v);
   const demandQty=d=>[d.qty,d.box&&`${d.box} box`,d.pcs&&`${d.pcs} pcs`,d.required&&'Lazmi'].filter(Boolean).join(' · ')||'—';
@@ -174,14 +209,14 @@
   function copyReductionFor(offer,key){
     const reduction=markedCopyReduction()??0;
     const original=Number(offer.item.vendor_discount_pct);
-    return perOfferDiscountsEnabled()&&offerDiscounts.has(key)
+    return offerDiscounts.has(key)
       ?original-offerDiscounts.get(key):reduction;
   }
   function offerDiscountControls(offer,key){
     const raw=offer.item.vendor_discount_pct,original=Number(raw);
     if(!perOfferDiscountsEnabled()||raw==null||raw===''||!Number.isFinite(original)||original<0||original>100)return '';
     const value=Number(Math.max(0,original-copyReductionFor(offer,key)).toFixed(4));
-    return `<div class="offer-discount-controls"><span>Copied discount</span><div><button type="button" data-discount-key="${key}" data-discount-step="-1" aria-label="Decrease copied discount for ${esc(offer.item.name)} from ${esc(offer.item.vendor||'unspecified vendor')}" ${value<=0?'disabled':''}>−</button><output aria-live="polite">${value}%</output><button type="button" data-discount-key="${key}" data-discount-step="1" aria-label="Increase copied discount for ${esc(offer.item.name)} from ${esc(offer.item.vendor||'unspecified vendor')}" ${value>=original?'disabled':''}>+</button></div></div>`;
+    return `<div class="offer-discount-controls"><span>Offer to customer</span><div><button type="button" data-discount-key="${key}" data-discount-step="-1" aria-label="Decrease customer offer for ${esc(offer.item.name)} from ${esc(offer.item.vendor||'unspecified vendor')}" ${value<=0?'disabled':''}>−</button><output aria-live="polite">${value}%</output><button type="button" data-discount-key="${key}" data-discount-step="1" aria-label="Increase customer offer for ${esc(offer.item.name)} from ${esc(offer.item.vendor||'unspecified vendor')}" ${value>=original?'disabled':''}>+</button></div></div>`;
   }
   const missingOffer=demand=>({status:'missing',item:{name:demand.name,vendor:'',discount_pct:null}});
   function selectionKeys(kind){
@@ -256,7 +291,7 @@
     $('offerPicker').close();
     if(previous?.item===item)return;
     const sibling=result.offers.findIndex(o=>o.item===item);
-    const replacement=sibling>=0?result.offers[sibling]:{item,status:'review',reason:'Manually selected. Verify medicine name, form, strength and pack size.'};
+    const replacement=sibling>=0?result.offers[sibling]:{item,manual:true,status:'review',reason:'Manually selected. Verify medicine name, form, strength and pack size.'};
     if(sibling>=0){
       result.offers[sibling]=previous;
       offerDiscounts.delete(`${row}:${sibling}`);
@@ -271,6 +306,7 @@
     offerDiscounts.delete(pickerKey);
     if(selectedOffers.delete(pickerKey))selectKey(key);
     const filter=$('resultFilter');
+    if(slot==='missing')result.resolvedOrder=++resolutionSequence;
     if(filter.value==='missing')result.showInMissingView=true;
     else if(['match','review'].includes(filter.value)&&filter.value!==replacement.status)filter.value=replacement.status;
     render();
@@ -297,7 +333,9 @@
     $('copyFeedback').textContent='';
     copyOffers=[];
     let visibleItems=0,visibleOffers=0;
-    for(const [dIndex,result] of results.entries()){
+    const orderedResults=[...results.entries()];
+    if(filter==='found')orderedResults.sort((a,b)=>(b[1].resolvedOrder||0)-(a[1].resolvedOrder||0));
+    for(const [dIndex,result] of orderedResults){
       let offers=result.offers.slice();
       if(filter==='found'&&!offers.length)continue;
       if(filter==='missing'&&offers.length&&!result.showInMissingView)continue;
@@ -316,7 +354,7 @@
       }
       offers.forEach((o,i)=>{
         const key=`${dIndex}:${result.offers.indexOf(o)}`;
-        const copyIndex=copyOffers.push(offerCopyText(o,perOfferDiscountsEnabled()?copyReductionFor(o,key):0))-1;
+        const copyIndex=copyOffers.push(offerCopyText(o,offerDiscounts.has(key)||perOfferDiscountsEnabled()?copyReductionFor(o,key):0))-1;
         rows.push(`<tr class="${i===0?'group-start':''}"><td class="mark-col" data-label="Mark"><input class="mark-offer" type="checkbox" data-offer-key="${key}" aria-label="Mark ${esc(o.item.name)} from ${esc(o.item.vendor||'unspecified vendor')}" ${selectedOffers.has(key)?'checked':''}></td><td class="offer-number" data-label="No.">${visibleItems}.${offerLetter(i)}</td><td class="names" data-label="Demand item name">${esc(result.demand.name)}</td><td class="names" data-label="Vendor item name">${pickerButton(key,o.item.name)}<button type="button" class="copy-offer" data-copy-offer="${copyIndex}" aria-label="Copy ${esc(o.item.name)} and discount">Copy</button>${offerDiscountControls(o,key)}</td><td class="offer-vendor" data-label="Vendor">${esc(o.item.vendor||'Not specified')}</td><td class="offer-discount" data-label="Supplier discount %">${money(o.item.vendor_discount_pct)}</td><td class="offer-bonus" data-label="Bonus">${esc(o.item.bonus_text||'—')}</td><td class="offer-tp" data-label="TP">${money(o.item.tp)}</td><td class="offer-qty" data-label="Demand qty">${quantityField(key,result.demand)}</td><td class="offer-verification" data-label="Verification"><div class="${o.status==='review'?'review':''}"><strong>${o.status==='review'?'Needs review':'Matching details'}</strong><p class="note">${filter==='missing'&&result.showInMissingView?'Added to Found offers. ':''}${esc(o.reason)}</p>${o.item.bonus_text?`<p class="note bonus-detail">Bonus: ${esc(o.item.bonus_text)}</p>`:''}</div></td></tr>`);
       });
     }
@@ -358,7 +396,7 @@
       ?`${entries.length} item${entries.length===1?'':'s'} marked${missing?` (${missing} not in Inventory)`:''}. Confirm any “Needs review” match before proceeding.`
       :'Mark the items you want. Items not found in Inventory will be added to Billing for manual pricing.';
     $('reviewInBilling').disabled=!entries.length||entries.some(([,s])=>!validQty(s.qty));
-    $('selectedOffersList').innerHTML=entries.map(([key,s])=>`<div class="selected-row"><span>${s.offer.status==='missing'?`<strong>${esc(s.demand.name)}</strong> · Not in Inventory; set price in Billing`:`${esc(s.demand.name)} → <strong>${esc(s.offer.item.name)}</strong> · ${esc(s.offer.item.vendor||'Vendor missing')}${s.offer.status==='review'?' · Needs review':''}`}${s.demand.discount_pct==null?'':` · Customer discount ${esc(s.demand.discount_pct)}%`}${s.demand.required?' · Lazmi':''}</span><label>Qty <input type="number" min="0.01" max="10000" step="any" inputmode="decimal" enterkeyhint="done" data-offer-qty="${key}" value="${esc(s.qty)}" aria-label="Quantity for ${esc(s.offer.item.name)}"></label></div>`).join('');
+    $('selectedOffersList').innerHTML=entries.map(([key,s])=>`<div class="selected-row"><span>${s.offer.status==='missing'?`<strong>${esc(s.demand.name)}</strong> · Not in Inventory; set price in Billing`:`${esc(s.demand.name)} → <strong>${esc(s.offer.item.name)}</strong> · ${esc(s.offer.item.vendor||'Vendor missing')}${s.offer.status==='review'?' · Needs review':''}`}${(offerDiscounts.get(key)??s.demand.discount_pct)==null?'':` · Customer discount ${esc(offerDiscounts.get(key)??s.demand.discount_pct)}%`}${s.demand.required?' · Lazmi':''}</span><label>Qty <input type="number" min="0.01" max="10000" step="any" inputmode="decimal" enterkeyhint="done" data-offer-qty="${key}" value="${esc(s.qty)}" aria-label="Quantity for ${esc(s.offer.item.name)}"></label></div>`).join('');
     const groups=new Map();
     for(const [,s] of entries){
       const vendor=String(s.offer.item.vendor||'').trim();
@@ -367,7 +405,7 @@
     $('selectedVendorList').innerHTML=[...groups].map(([vendor,list])=>`<div class="vendor-send"><strong>${esc(vendor)} · ${list.length} item${list.length===1?'':'s'}</strong><p class="muted note">WhatsApp message will include these items and their selected quantities.</p><div class="controls"><label>Vendor phone (optional) <input type="tel" inputmode="tel" placeholder="Country code + number" data-vendor-phone="${esc(vendor)}" value="${esc(vendorPhones.get(vendor)||'')}"></label><button type="button" class="btn btn-outline" data-copy-vendor="${esc(vendor)}" ${list.some(s=>!validQty(s.qty))?'disabled':''}>Copy order text</button><button type="button" class="btn btn-outline" data-send-vendor="${esc(vendor)}" ${list.some(s=>!validQty(s.qty))?'disabled':''}>WhatsApp this vendor</button></div></div>`).join('');
   }
   $('enableDemandMarks').addEventListener('change',()=>{
-    if(!$('enableDemandMarks').checked){selectedOffers.clear();offerDiscounts.clear();$('adjustOfferDiscounts').checked=false;}
+    if(!$('enableDemandMarks').checked){selectedOffers.clear();}
     updateSelectionPanel();render();
     if($('enableDemandMarks').checked){
       fetch('/api/suppliers').then(r=>r.ok?r.json():[]).then(list=>{
@@ -485,11 +523,11 @@
     }
   });
   $('reviewInBilling').addEventListener('click',()=>{
-    const entries=[...selectedOffers.values()];
-    if(!entries.length||entries.some(s=>!validQty(s.qty)))return;
+    const entries=[...selectedOffers.entries()];
+    if(!entries.length||entries.some(([,s])=>!validQty(s.qty)))return;
     DemandBillingTarget.open(target=>{
       try{
-        sessionStorage.setItem(billingTransferKey,JSON.stringify(entries.map(s=>({item:s.offer.item,qty:Number(s.qty),demandName:s.demand.name,customerDiscount:s.demand.discount_pct??null,customerBonus:s.demand.bonus||'',required:!!s.demand.required,review:s.offer.status==='review',missing:s.offer.status==='missing',code:s.offer.status==='missing'?s.demand.code||'':'',tp:s.offer.status==='missing'?s.demand.tp??null:null,retail:s.offer.status==='missing'?s.demand.retail??null:null}))));
+        sessionStorage.setItem(billingTransferKey,JSON.stringify(entries.map(([key,s])=>({item:s.offer.item,qty:Number(s.qty),demandName:s.demand.name,customerDiscount:offerDiscounts.get(key)??s.demand.discount_pct??null,customerBonus:s.demand.bonus||'',required:!!s.demand.required,review:s.offer.status==='review',missing:s.offer.status==='missing',code:s.offer.status==='missing'?s.demand.code||'':'',tp:s.offer.status==='missing'?s.demand.tp??null:null,retail:s.offer.status==='missing'?s.demand.retail??null:null}))));
         const params=new URLSearchParams({demand_selection:'1'});
         if(target==='new')params.set('demand_new','1');
         else params.set('edit',target);
@@ -498,15 +536,13 @@
     });
   });
   $('adjustOfferDiscounts').addEventListener('change',()=>{
-    offerDiscounts.clear();
     render();
   });
   $('markedCopyReduction').addEventListener('input',()=>{
-    offerDiscounts.clear();
     const reduction=markedCopyReduction();
     $('copyMarkedOffers').disabled=!$('enableDemandMarks').checked||!selectedOffers.size||reduction===null;
     $('markedCopyReduction').setAttribute('aria-invalid',String(reduction===null));
-    $('markedCopyExample').textContent=reduction===null?'Enter a reduction from 0 to 100.':`Example: vendor 4% → copied ${Number(Math.max(0,4-reduction).toFixed(4))}%. Only copied text changes; minimum 0%.`;
+    $('markedCopyExample').textContent=reduction===null?'Enter a reduction from 0 to 100.':`Example: vendor 4% → copied ${Number(Math.max(0,4-reduction).toFixed(4))}%. Individual edits take priority.`;
     render();
   });
   $('copyMarkedOffers').addEventListener('click',async()=>{
@@ -548,6 +584,7 @@
       const value=Number(Math.min(original,Math.max(0,current+Number(adjustment.dataset.discountStep))).toFixed(4));
       offerDiscounts.set(key,value);
       render();
+      updateSelectionPanel();
       return;
     }
     const button=e.target.closest('button[data-copy-offer]');

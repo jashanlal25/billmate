@@ -133,7 +133,7 @@
       <label class="mark-toggle"><input id="adjustOfferDiscounts" type="checkbox"><span>Adjust discount per vendor offer (show −/+)</span></label>
       <label for="markedCopyReduction">Decrease copied discount by (%)</label>
       <input id="markedCopyReduction" type="number" inputmode="decimal" min="0" max="100" step="any" value="0" placeholder="0" aria-describedby="markedCopyExample" style="width:100%;max-width:220px;box-sizing:border-box;padding:10px;background:var(--inp);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:16px">
-      <p id="markedCopyExample" class="muted note">Enter any amount, such as 0.5 or 3. Leave blank or 0 for as-is. Only copied text changes; minimum 0%. Changing this amount resets individual adjustments.</p>
+      <p id="markedCopyExample" class="muted note">Enter any amount, such as 0.5 or 3. Leave blank or 0 for as-is. The reduction applies to copied text. Individual −/+ edits set the customer discount for copying and Billing.</p>
     </div>
     <button id="copyMarkedOffers" type="button" class="btn btn-outline" disabled hidden>Copy marked items</button>
   </div>
@@ -177,5 +177,5 @@
 <script src="/static/js/demand-text-parser.js?v=20261207-trailing-counts"></script>
 <script src="/static/js/demand-matcher.js?v=20261126-inventory-name-variants"></script>
 <script src="/static/js/demand-billing-target.js"></script>
-<script src="/static/js/demand-search.js?v=20261208-keep-resolved"></script>
+<script src="/static/js/demand-search.js?v=20261208-found-order"></script>
 {% endblock %}
