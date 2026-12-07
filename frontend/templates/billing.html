@@ -304,6 +304,8 @@ function setTaxBreakdown(enabled){
     background:var(--card);border-radius:16px;padding:10px 12px;
     box-shadow:var(--shadow)
   }
+  .invoice-controls.editing-short-viewport > :not(.item-search-row){display:none}
+  .invoice-controls.editing-short-viewport .item-search-row{margin:0!important}
   .invoice-controls .panel-title{margin-bottom:6px}
   .invoice-controls .cust-row{gap:5px;margin-bottom:4px}
   .invoice-controls .cust-search{min-width:0;width:0;padding-inline:8px}
@@ -3440,6 +3442,40 @@ function applyScanResults(){
   const total = matched.length + unmatched.length;
   showToast(`Added ${total} item${total>1?'s':''} from bill (${matched.length} from catalog, ${unmatched.length} custom)`);
 }
+// Native focus scrolling cannot account for the invoice toolbar covering a cart row.
+const invoiceControls=document.querySelector('.invoice-controls');
+let cartLayoutFrame=0;
+function revealFocusedCartRow(){
+  const input=document.activeElement;
+  const row=input.closest('#linesBody tr[data-line-index]');
+  invoiceControls.classList.remove('editing-short-viewport');
+  if(!row||input.tagName!=='INPUT'||!window.matchMedia('(max-width:900px)').matches)return;
+  const viewport=window.visualViewport;
+  const viewTop=viewport?.offsetTop||0;
+  const viewBottom=viewTop+(viewport?.height||window.innerHeight);
+  const navBottom=Math.max(viewTop,document.querySelector('.nav').getBoundingClientRect().bottom);
+  const sticky=getComputedStyle(invoiceControls).position==='sticky';
+  const pinTop=sticky?Math.max(navBottom,parseFloat(getComputedStyle(invoiceControls).top)):navBottom;
+  const gap=6;
+  if(sticky && row.offsetHeight+invoiceControls.offsetHeight+pinTop+2*gap>viewBottom){
+    invoiceControls.classList.add('editing-short-viewport');
+  }
+  const top=pinTop+(sticky?invoiceControls.offsetHeight:0)+gap;
+  const rect=row.getBoundingClientRect();
+  if(rect.top>=top && rect.bottom<=viewBottom-gap)return;
+  // Prefer the whole card. On short screens keep the active field above the keyboard.
+  const delta=Math.max(rect.top-top,input.getBoundingClientRect().bottom-viewBottom+gap);
+  window.scrollBy({top:delta,behavior:'instant'});
+}
+function queueCartLayout(){
+  cancelAnimationFrame(cartLayoutFrame);
+  cartLayoutFrame=requestAnimationFrame(revealFocusedCartRow);
+}
+document.getElementById('linesBody').addEventListener('focusin',queueCartLayout);
+document.getElementById('linesBody').addEventListener('focusout',queueCartLayout);
+window.visualViewport?.addEventListener('resize',queueCartLayout);
+window.addEventListener('resize',queueCartLayout);
+
 // ── Keyboard shortcuts: q=qty, d=disc%, p=retail(price), t=tp ────────────────
 // Focus a cart field on the last-added row (q=qty, d=disc, p=retail, t=tp)
 // Contact Picker (mobile)
