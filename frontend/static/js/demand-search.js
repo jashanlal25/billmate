@@ -328,10 +328,35 @@
     else selectedOffers.delete(key);
     updateSelectionPanel();
   });
-  document.querySelector('main.demand').addEventListener('keydown',e=>{
-    if(e.key!=='Enter'||e.isComposing||!e.target.matches('input[data-offer-qty]'))return;
+  const demandPage=document.querySelector('main.demand');
+  const qtySelector='input[data-offer-qty]';
+  let finishedRow=null;
+  function finishQuantity(input){
+    const row=input.closest('tr,.selected-row');
+    intentionalTarget=null;
+    finishedRow=row;
+    row.tabIndex=-1;
+    row.focus({preventScroll:true});
+  }
+  // A tap or physical keyboard navigation can intentionally start another edit.
+  let intentionalTarget=null;
+  demandPage.addEventListener('pointerdown',e=>{
+    finishedRow=null;
+    intentionalTarget=e.target.closest('label')?.control||e.target;
+  },true);
+  demandPage.addEventListener('keydown',e=>{
+    if(e.key==='Tab'){finishedRow=null;intentionalTarget='tab';return;}
+    if(e.key!=='Enter'||e.isComposing||!e.target.matches(qtySelector))return;
     e.preventDefault();
-    e.target.blur();
+    finishQuantity(e.target);
+  });
+  // Some mobile keyboards advance native focus without delivering an Enter key.
+  demandPage.addEventListener('focusin',e=>{
+    const intentional=intentionalTarget===e.target||intentionalTarget==='tab';
+    intentionalTarget=null;
+    if(!e.target.matches(qtySelector)||intentional)return;
+    if(e.relatedTarget?.matches(qtySelector)){finishQuantity(e.relatedTarget);return;}
+    if(finishedRow?.isConnected)finishedRow.focus({preventScroll:true});
   });
   document.querySelector('main.demand').addEventListener('input',e=>{
     const input=e.target.closest('input[data-offer-qty]');
