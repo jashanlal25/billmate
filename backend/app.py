@@ -90,8 +90,8 @@ db.init_app(app)
 migrate = Migrate(app, db)
 
 # Public APK metadata + download proxy. Keeps GitHub/repository URLs out of the browser.
-ANDROID_APK_VERSION = '1.15'
-ANDROID_APK_VERSION_CODE = 16
+ANDROID_APK_VERSION = '1.16'
+ANDROID_APK_VERSION_CODE = 17
 
 @app.route('/api/android/latest')
 def android_latest():
@@ -2999,7 +2999,7 @@ def import_items(assembled_file=None, completed_upload=None):
         else:
             # Format B/C: classic HTM — <tr class="item">
             # STOCK (9 cols): SR# | Code | Name | Disc% | TP | Box | Pcs | Cost | Amt
-            # CASH  (6 cols): SR# | Name | qty-input | Disc% | Bonus | (empty)
+            # CASH  (6 cols): Code | Name | Order | Offer | Bonus | T.P.
             for row in soup.find_all('tr', class_='item'):
                 tds = row.find_all('td')
                 if len(tds) < 4:
@@ -3038,7 +3038,7 @@ def import_items(assembled_file=None, completed_upload=None):
                 _upsert(name, tp, retail, disc_pct, bonus, tax_pct=0,
                         rate_source=rate_source, stock_qty=stock_qty,
                         vendor_code=(tds[1 if len(tds) >= 8 else 0].get_text().strip()
-                                     if len(tds) >= 7 else ''))
+                                     if len(tds) >= 6 else ''))
 
         if not seen_items:
             raise ValueError('No valid items found; the previous catalogue was kept')
