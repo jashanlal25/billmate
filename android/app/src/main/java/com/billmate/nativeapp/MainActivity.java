@@ -21,7 +21,7 @@ import android.webkit.*;
 import android.view.*;
 import android.widget.*;
 import androidx.webkit.WebViewCompat;
-import androidx.webkit.WebMessageReplyProxy;
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewFeature;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
@@ -63,7 +63,7 @@ public final class MainActivity extends FragmentActivity {
     private int keyboardGeneration;
     private WebView tehseenCaptureWeb;
     private final Handler tehseenHandler = new Handler(Looper.getMainLooper());
-    private WebMessageReplyProxy tehseenReply;
+    private JavaScriptReplyProxy tehseenReply;
     private String tehseenRequestId;
     private boolean tehseenCaptureBusy;
     private int tehseenGeneration;
@@ -333,7 +333,7 @@ public final class MainActivity extends FragmentActivity {
         });
     }
 
-    private void beginTehseenCapture(String url, String id, WebMessageReplyProxy reply) {
+    private void beginTehseenCapture(String url, String id, JavaScriptReplyProxy reply) {
         if (tehseenCaptureBusy) {
             postTehseenReply(reply, id, null, 0, "Another supplier link is already being read. Try again.");
             return;
@@ -395,7 +395,7 @@ public final class MainActivity extends FragmentActivity {
         if (!tehseenCaptureBusy) return;
         tehseenCaptureBusy = false;
         if (tehseenTimeout != null) tehseenHandler.removeCallbacks(tehseenTimeout);
-        WebMessageReplyProxy reply = tehseenReply;
+        JavaScriptReplyProxy reply = tehseenReply;
         String id = tehseenRequestId;
         tehseenReply = null;
         tehseenRequestId = null;
@@ -408,7 +408,7 @@ public final class MainActivity extends FragmentActivity {
         }
     }
 
-    private void postTehseenReply(WebMessageReplyProxy reply, String id, String html, int count, String error) {
+    private void postTehseenReply(JavaScriptReplyProxy reply, String id, String html, int count, String error) {
         if (reply == null) return;
         try {
             JSONObject response = new JSONObject().put("id", id == null ? "" : id);
