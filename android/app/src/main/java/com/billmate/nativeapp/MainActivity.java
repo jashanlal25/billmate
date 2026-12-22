@@ -303,6 +303,9 @@ public final class MainActivity extends FragmentActivity {
         tehseenCaptureWeb.setFocusable(false);
         tehseenCaptureWeb.setFocusableInTouchMode(false);
         tehseenCaptureWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        // A transparent VISIBLE WebView can still participate in hit testing.
+        // Keep it out of the touch hierarchy except while loading Tehseen.
+        tehseenCaptureWeb.setVisibility(View.INVISIBLE);
         parent.addView(tehseenCaptureWeb,
             new FrameLayout.LayoutParams(-1, -1));
         tehseenCaptureWeb.setWebViewClient(new WebViewClient() {
@@ -347,6 +350,7 @@ public final class MainActivity extends FragmentActivity {
         tehseenReply = reply;
         tehseenRequestId = id;
         tehseenAttempts = 0;
+        tehseenCaptureWeb.setVisibility(View.VISIBLE);
         tehseenTimeout = () -> finishTehseenCapture(null, 0,
             "Tehseen did not finish loading the offer list. Open the link in Chrome once to check that it is available.");
         tehseenHandler.postDelayed(tehseenTimeout, 40000);
@@ -395,6 +399,9 @@ public final class MainActivity extends FragmentActivity {
     private void finishTehseenCapture(String html, int count, String error) {
         if (!tehseenCaptureBusy) return;
         tehseenCaptureBusy = false;
+        // Release the full-screen capture surface before returning control to
+        // the BillMate import dialog; INVISIBLE views cannot intercept taps.
+        if (tehseenCaptureWeb != null) tehseenCaptureWeb.setVisibility(View.INVISIBLE);
         if (tehseenTimeout != null) tehseenHandler.removeCallbacks(tehseenTimeout);
         JavaScriptReplyProxy reply = tehseenReply;
         String id = tehseenRequestId;
