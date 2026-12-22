@@ -32,76 +32,7 @@ fetch('/api/android/latest').then(r=>r.json()).then(m=>{
 <script src="{{ url_for('static', filename='js/contact-picker.js') }}?v=1"></script>
 {% block scripts %}{% endblock %}
 <script>
-// APK 1.18 reports its installed version after page load. Mark the callback
-// as handled even when current, so the legacy fallback never shows a false prompt.
-window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, remainingMs) {
-  window.__BILLMATE_UPDATE_NOTICE_CHECKED__ = true;
-  const bridge = window.BillMateNativeShare;
-  if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const remaining = Math.max(0, Number(remainingMs) || 0);
-  if (!remaining || document.getElementById('billmateAppUpdateNotice')) return;
-  fetch('/api/android/latest', {cache:'no-store'}).then(r => {
-    if (!r.ok) throw new Error('Update check failed');
-    return r.json();
-  }).then(meta => {
-    const latestCode = Number(meta.version_code || 0);
-    const currentCode = Number(installedCode || 0);
-    if (latestCode > 0 && currentCode > 0 ? latestCode <= currentCode : compareVersions(installedVersion, meta.version) >= 0) return;
-    addBillMateUpdateNotice(meta.version, remaining, bridge);
-  }).catch(() => {});
-};
 
-function compareVersions(a, b) {
-  const aa = String(a || '0').split('.').map(n => Number(n) || 0);
-  const bb = String(b || '0').split('.').map(n => Number(n) || 0);
-  for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
-    if ((aa[i] || 0) !== (bb[i] || 0)) return (aa[i] || 0) - (bb[i] || 0);
-  }
-  return 0;
-}
-function addBillMateUpdateNotice(version, remaining, bridge) {
-  const nav = document.querySelector('.nav');
-  if (!nav || !document.body.contains(nav) || document.getElementById('billmateAppUpdateNotice')) return;
-  const notice = document.createElement('button');
-  notice.id = 'billmateAppUpdateNotice';
-  notice.type = 'button';
-  notice.textContent = '⬆ New update available · v' + String(version || '');
-  notice.setAttribute('aria-label', 'BillMate update available. Tap to update the app.');
-  notice.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:10020;max-width:calc(100vw - 24px);padding:8px 16px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 16px #0005;cursor:pointer';
-  notice.addEventListener('click', () => bridge.postMessage(JSON.stringify({action:'check_update'})));
-  nav.appendChild(notice);
-  window.setTimeout(() => notice.remove(), remaining);
-}
-
-// Legacy APK detection uses the native app's User-Agent version. The native
-// marker depends on DOCUMENT_START_SCRIPT support and is not required for the
-// update banner. The bridge is still required for the tap-to-update action.
-(function initLegacyNativeUpdateNotice() {
-  const bridge = window.BillMateNativeShare;
-  if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const match = String(navigator.userAgent || '').match(/BillMateNative\/(\d+(?:\.\d+)*)/i);
-  if (!match || compareVersions(match[1], '1.18') >= 0) return;
-  window.setTimeout(() => {
-    if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__ || document.getElementById('billmateAppUpdateNotice')) return;
-    let remaining = 120000;
-    try {
-      let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
-      if (!openedAt || Date.now() - openedAt > 120000) {
-        openedAt = Date.now();
-        sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
-      }
-      remaining = Math.max(0, 120000 - (Date.now() - openedAt));
-    } catch (_) {}
-    if (!remaining) return;
-    fetch('/api/android/latest', {cache:'no-store'}).then(r => {
-      if (!r.ok) throw new Error('Update check failed');
-      return r.json();
-    }).then(meta => {
-      if (compareVersions(match[1], meta.version) >= 0) return;
-      addBillMateUpdateNotice(meta.version, remaining, bridge);
-    }).catch(() => {});
-  }, 250);
-})();</script>
 <script>
 // BillMate now uses the native Android APK instead of the legacy PWA.
 // Remove any service worker/cache left by an older PWA installation.
