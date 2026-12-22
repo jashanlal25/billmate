@@ -3078,8 +3078,10 @@ def import_items(assembled_file=None, completed_upload=None):
                 retail = round(tp / 0.85, 2) if tp and tp > 0 else 0
                 _upsert(name, tp, retail, disc_pct, bonus, tax_pct=0,
                         rate_source=rate_source, stock_qty=stock_qty,
+                        # The six-cell Tehseen CASH layout is Code | Name | Qty | Offer | Bonus | TP.
+                        # Preserve the code in cell 0 for this layout as well as 7/8+ cell layouts.
                         vendor_code=(tds[1 if len(tds) >= 8 else 0].get_text().strip()
-                                     if len(tds) >= 7 else ''))
+                                     if len(tds) >= 6 else ''))
 
         if not seen_items:
             raise ValueError('No valid items found; the previous catalogue was kept')
