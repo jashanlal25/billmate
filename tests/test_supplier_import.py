@@ -126,3 +126,24 @@ def test_empty_or_broken_list_rolls_back(env):
     assert upload(env, broken).status_code == 500
     db.session.refresh(original)
     assert original.is_active and original.tp == 100
+
+def test_six_column_cash_rows_preserve_vendor_code_and_list_number(env):
+    html = (
+        '<html><body><div>S.K.R MEDICOS</div><div>List No : 000682</div><table>'
+        '<tr class="item"><td>6870</td><td>CALPOL SYP LARGE</td><td></td>'
+        '<td>8.00%</td><td></td><td>98.39</td></tr>'
+        '<tr class="item"><td>Y366</td><td>LEDERPLEX SYP</td><td></td>'
+        '<td>10.00%</td><td></td><td>236.30</td></tr>'
+        '<tr class="item"><td>0955</td><td>PYODINE SOLUTION 60ML</td><td></td>'
+        '<td>1.00%</td><td></td><td>203.33</td></tr>'
+        '</table></body></html>'
+    )
+    result = upload(env, html, vendor='TEHSEEN').json
+    assert result['added'] == 3
+    calpol = Item.query.filter_by(user_id=1, vendor='TEHSEEN', name='CALPOL SYP LARGE').one()
+    lederplex = Item.query.filter_by(user_id=1, vendor='TEHSEEN', name='LEDERPLEX SYP').one()
+    pyodine = Item.query.filter_by(user_id=1, vendor='TEHSEEN', name='PYODINE SOLUTION 60ML').one()
+    assert (calpol.vendor_code, calpol.vendor_list_no, calpol.tp, calpol.discount_pct) == ('6870', '000682', 98.39, 8.0)
+    assert (lederplex.vendor_code, lederplex.tp, lederplex.discount_pct) == ('Y366', 236.30, 10.0)
+    assert (pyodine.vendor_code, pyodine.tp, pyodine.discount_pct) == ('0955', 203.33, 1.0)
+
