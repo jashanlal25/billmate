@@ -10,12 +10,22 @@
       var rows = Array.from(body.querySelectorAll('tr.item'));
       if(!rows.length) return null;
 
-      var rowHtml = rows.map(function(row){
-        var copy = row.cloneNode(true);
-        copy.querySelectorAll('input,button,select,textarea').forEach(function(control){
-          control.remove();
+      function escapeCell(value){
+        return String(value || '').replace(/[&<>"]/g, function(ch){
+          return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]);
         });
-        return copy.outerHTML;
+      }
+      // Copy only cell text, not supplier-supplied scripts, styles or event handlers.
+      var rowHtml = rows.map(function(row){
+        var cells = Array.from(row.children).filter(function(cell){
+          return cell.tagName === 'TD';
+        });
+        return '<tr class="item">' + cells.map(function(cell){
+          var value = cell.querySelector('input,button,select,textarea')
+            ? ''
+            : (cell.innerText || cell.textContent || '').replace(/\\s+/g, ' ').trim();
+          return '<td>' + escapeCell(value) + '</td>';
+        }).join('') + '</tr>';
       }).join('');
 
       var pageText = sourceDocument.body ? (sourceDocument.body.innerText || '') : '';
