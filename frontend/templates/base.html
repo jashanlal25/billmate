@@ -32,34 +32,50 @@ fetch('/api/android/latest').then(r=>r.json()).then(m=>{
 <script src="{{ url_for('static', filename='js/contact-picker.js') }}?v=1"></script>
 {% block scripts %}{% endblock %}
 <script>
-// The native APK supplies its actual installed version and the remaining
-// launch window after the page loads. Never compare the server version to itself.
-window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, remainingMs) {
-  if (!(window.BillMateNativeShare &&
-        typeof window.BillMateNativeShare.postMessage === 'function')) return;
-  const remaining = Math.max(0, Number(remainingMs) || 0);
-  if (!remaining || document.getElementById('billmateAppUpdateNotice')) return;
+// Detect the already-installed APK using the user-agent suffix added by
+// existing native releases. This must work BEFORE the user installs the new APK.
+(function initNativeUpdateNotice() {
+  const bridge = window.BillMateNativeShare;
+  if (!bridge || typeof bridge.postMessage !== 'function') return;
+  const match = (navigator.userAgent || '').match(/BillMateNative\\/([0-9]+(?:\\.[0-9]+)*)/i);
+  if (!match) return; // Browser/PWA users never see APK update prompts.
+  const installed = match[1].split('.').map(n => Number(n) || 0);
+  const compare = (a, b) => {
+    const aa = String(a || '0').split('.').map(n => Number(n) || 0);
+    const bb = String(b || '0').split('.').map(n => Number(n) || 0);
+    for (let i = 0; i < Math.max(aa.length, bb.length); i++) {
+      if ((aa[i] || 0) !== (bb[i] || 0)) return (aa[i] || 0) - (bb[i] || 0);
+    }
+    return 0;
+  };
+  let openedAt = 0;
+  try {
+    openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
+    if (!openedAt || Date.now() - openedAt > 120000) {
+      openedAt = Date.now();
+      sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
+    }
+  } catch (_) { openedAt = Date.now(); }
+  const remaining = Math.max(0, 120000 - (Date.now() - openedAt));
+  if (!remaining) return;
   fetch('/api/android/latest', {cache:'no-store'}).then(r => {
     if (!r.ok) throw new Error('Update check failed');
     return r.json();
   }).then(meta => {
-    if (Number(meta.version_code || 0) <= Number(installedCode || 0)) return;
+    if (compare(installed.join('.'), meta.version) >= 0) return;
     const nav = document.querySelector('.nav');
-    if (!nav || !document.body.contains(nav)) return;
+    if (!nav || !document.body.contains(nav) || document.getElementById('billmateAppUpdateNotice')) return;
     const notice = document.createElement('button');
     notice.id = 'billmateAppUpdateNotice';
     notice.type = 'button';
     notice.textContent = '⬆ New update available · v' + String(meta.version || '');
     notice.setAttribute('aria-label', 'BillMate update available. Tap to update the app.');
     notice.style.cssText = 'position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);z-index:1002;max-width:90vw;padding:8px 16px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 16px #0005;cursor:pointer';
-    notice.addEventListener('click', () => {
-      window.BillMateNativeShare.postMessage(JSON.stringify({action:'check_update'}));
-    });
+    notice.addEventListener('click', () => bridge.postMessage(JSON.stringify({action:'check_update'})));
     nav.appendChild(notice);
     window.setTimeout(() => notice.remove(), remaining);
   }).catch(() => {});
-};
-</script>
+})();</script>
 <script>
 // BillMate now uses the native Android APK instead of the legacy PWA.
 // Remove any service worker/cache left by an older PWA installation.
