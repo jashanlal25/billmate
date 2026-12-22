@@ -335,6 +335,17 @@ input[type=number]{-moz-appearance:textfield}
     <div class="form-group" style="margin-top:14px">
       <label for="importOfferUrl">Or paste a vendor offer link</label>
       <input type="url" id="importOfferUrl" placeholder="Provide link here" autocomplete="off" oninput="prepareOfferLink()">
+      <div id="tehseenBrowserHelper" style="display:none;margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--inp);color:var(--text)">
+        <div style="font-weight:700;margin-bottom:5px">Tehseen Chrome import helper</div>
+        <div style="font-size:.82em;color:var(--sub);line-height:1.45">Tehseen is returning a loading page to BillMate's server. This helper collects the visible offer rows in Chrome on your phone and sends them to BillMate as an HTML file. No Tehseen login or password is collected.</div>
+        <button type="button" class="btn btn-sm" style="margin-top:10px" onclick="copyTehseenBookmarklet()">Copy Chrome helper</button>
+        <ol style="font-size:.8em;color:var(--sub);line-height:1.5;margin:10px 0 0 18px;padding:0">
+          <li>Copy the helper, then open this same offer link in Google Chrome.</li>
+          <li>In Chrome, bookmark the page, edit that bookmark and replace its address with the copied helper. Name it <b>Send to BillMate</b>.</li>
+          <li>Open the Tehseen <b>OfferList</b> page and wait until the medicine rows appear. Then tap <b>Send to BillMate</b> from Chrome Bookmarks.</li>
+          <li>Choose BillMate in the share sheet. If BillMate is not offered, Chrome downloads the HTML file; import that file from here.</li>
+        </ol>
+      </div>
     </div>
     {% endif %}
     <div class="form-group" id="importVendorRow" style="display:none;margin-top:14px">
@@ -956,6 +967,10 @@ function importFileChosen(input){
 // so vendor inference and validation behave identically for all three.
 function prepareOfferLink(){
   const url = document.getElementById('importOfferUrl').value.trim();
+  const helper = document.getElementById('tehseenBrowserHelper');
+  let isTehseen = false;
+  try{ isTehseen = ['tehseentraders.com','www.tehseentraders.com'].includes(new URL(url).hostname.toLowerCase()); }catch(e){}
+  if(helper) helper.style.display = isTehseen ? 'block' : 'none';
   if(!url){ prepareImportFile(null); return; }
   _importFile = null;
   document.getElementById('importFileInput').value = '';
@@ -972,6 +987,8 @@ function prepareOfferLink(){
 
 async function prepareImportFile(file){
   if(!IS_GUEST) document.getElementById('importOfferUrl').value = '';
+  const browserHelper = document.getElementById('tehseenBrowserHelper');
+  if(browserHelper) browserHelper.style.display = 'none';
   _importFile = file || null;
   const modal = document.getElementById('importModal');
   const input = document.getElementById('importVendor');
@@ -1333,6 +1350,7 @@ document.addEventListener('focusout',e=>{
   }
 });
 </script>
+<script src="/static/js/tehseen-browser-import.js?v=20261223-1"></script>
 <script src="/static/js/confirm-dialog.js?v=20261003"></script>
 <script src="/static/js/account-dialog.js?v=20261003-account"></script>
 </body>
