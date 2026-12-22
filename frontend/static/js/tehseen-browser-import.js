@@ -20,10 +20,16 @@
         var cells = Array.from(row.children).filter(function(cell){
           return cell.tagName === 'TD';
         });
-        return '<tr class="item">' + cells.map(function(cell){
+        var values = cells.map(function(cell){
           var value = cell.querySelector('input,button,select,textarea')
             ? ''
             : (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
+          return value;
+        });
+        // BillMate's existing production importer recognises the seven-cell
+        // CASH layout and preserves the first-cell vendor code.
+        if(values.length === 6) values.push('0');
+        return '<tr class="item">' + values.map(function(value){
           return '<td>' + escapeCell(value) + '</td>';
         }).join('') + '</tr>';
       }).join('');
