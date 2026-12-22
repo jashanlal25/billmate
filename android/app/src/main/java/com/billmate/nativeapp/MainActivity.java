@@ -7,6 +7,8 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.provider.ContactsContract;
 import android.os.CancellationSignal;
@@ -19,6 +21,7 @@ import android.webkit.*;
 import android.view.*;
 import android.widget.*;
 import androidx.webkit.WebViewCompat;
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewFeature;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
@@ -58,6 +61,14 @@ public final class MainActivity extends FragmentActivity {
     private BiometricVault biometricVault;
     private boolean activityResumed;
     private int keyboardGeneration;
+    private WebView tehseenCaptureWeb;
+    private final Handler tehseenHandler = new Handler(Looper.getMainLooper());
+    private JavaScriptReplyProxy tehseenReply;
+    private String tehseenRequestId;
+    private boolean tehseenCaptureBusy;
+    private int tehseenGeneration;
+    private int tehseenAttempts;
+    private Runnable tehseenTimeout;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
@@ -102,6 +113,7 @@ public final class MainActivity extends FragmentActivity {
         web.setBackgroundColor(Color.rgb(18, 34, 56));
         FrameLayout content = new FrameLayout(this);
         content.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setupTehseenCaptureWeb(content);
         int unit = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
         ProgressBar spinner = new ProgressBar(this);
         toolbar.addView(spinner, 0, new LinearLayout.LayoutParams(24 * unit, 24 * unit));
@@ -152,6 +164,19 @@ public final class MainActivity extends FragmentActivity {
                 Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     receiveGeneratedFile(message.getData());
+                });
+            WebViewCompat.addWebMessageListener(web, "BillMateNativeTehseen",
+                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
+                    try {
+                        JSONObject request = new JSONObject(message.getData());
+                        if (!"capture".equals(request.optString("action"))) return;
+                        String id = request.optString("id");
+                        if (!id.matches("[A-Za-z0-9._-]{1,80}")) return;
+                        beginTehseenCapture(request.optString("url"), id, reply);
+                    } catch (JSONException ignored) {
+                        // Invalid page messages are ignored; no URL is loaded.
+                    }
                 });
         }
         settings.setAllowFileAccess(false);
@@ -253,6 +278,147 @@ public final class MainActivity extends FragmentActivity {
                 if (files != null) for (File item : files) item.delete();
                 folder.delete();
             }
+    }
+
+
+    private void setupTehseenCaptureWeb(FrameLayout parent) {
+        // A separate, hidden WebView lets the supplier page render on the phone's
+        // network without navigating away from the authenticated BillMate screen.
+        // No JavaScript interface or credentials are exposed to the supplier page.
+        tehseenCaptureWeb = new WebView(this);
+        WebSettings settings = tehseenCaptureWeb.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(tehseenCaptureWeb, false);
+        // Keep the supplier page at the real phone viewport so responsive
+        // layouts do not hide the offer table as they would in a 1px WebView.
+        // It is transparent and non-interactive; taps continue to the BillMate view.
+        tehseenCaptureWeb.setAlpha(0f);
+        tehseenCaptureWeb.setClickable(false);
+        tehseenCaptureWeb.setLongClickable(false);
+        tehseenCaptureWeb.setFocusable(false);
+        tehseenCaptureWeb.setFocusableInTouchMode(false);
+        tehseenCaptureWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        parent.addView(tehseenCaptureWeb,
+            new FrameLayout.LayoutParams(-1, -1));
+        tehseenCaptureWeb.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (!request.isForMainFrame()) return false;
+                return !TehseenOfferCapture.isAllowedUrl(request.getUrl().toString());
+            }
+
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                if (!tehseenCaptureBusy) return;
+                if (!TehseenOfferCapture.isAllowedUrl(url)) {
+                    finishTehseenCapture(null, 0, "Tehseen redirected to an unsupported page. Check the offer link.");
+                    return;
+                }
+                tehseenGeneration++;
+            }
+
+            @Override public void onPageFinished(WebView view, String url) {
+                if (!tehseenCaptureBusy || !TehseenOfferCapture.isAllowedUrl(url)) return;
+                final int generation = tehseenGeneration;
+                tehseenHandler.postDelayed(() -> inspectTehseenPage(generation), 900);
+            }
+
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (tehseenCaptureBusy && request.isForMainFrame()) {
+                    finishTehseenCapture(null, 0, "Could not open the Tehseen offer page on this phone. Check your connection and link.");
+                }
+            }
+        });
+    }
+
+    private void beginTehseenCapture(String url, String id, JavaScriptReplyProxy reply) {
+        if (tehseenCaptureBusy) {
+            postTehseenReply(reply, id, null, 0, "Another supplier link is already being read. Try again.");
+            return;
+        }
+        if (!TehseenOfferCapture.isAllowedUrl(url)) {
+            postTehseenReply(reply, id, null, 0, "Only Tehseen offer-upload links are supported.");
+            return;
+        }
+        tehseenCaptureBusy = true;
+        tehseenReply = reply;
+        tehseenRequestId = id;
+        tehseenAttempts = 0;
+        tehseenTimeout = () -> finishTehseenCapture(null, 0,
+            "Tehseen did not finish loading the offer list. Open the link in Chrome once to check that it is available.");
+        tehseenHandler.postDelayed(tehseenTimeout, 40000);
+        tehseenCaptureWeb.loadUrl(url);
+    }
+
+    private void inspectTehseenPage(int generation) {
+        if (!tehseenCaptureBusy || generation != tehseenGeneration) return;
+        tehseenCaptureWeb.evaluateJavascript(TehseenOfferCapture.INSPECT_SCRIPT, value -> {
+            if (!tehseenCaptureBusy || generation != tehseenGeneration) return;
+            try {
+                JSONObject result = new JSONObject(value == null ? "{}" : value);
+                if (result.has("html")) {
+                    String html = result.getString("html");
+                    int count = result.optInt("count", 0);
+                    if (count < 1 || html.isEmpty()) {
+                        finishTehseenCapture(null, 0, "The Tehseen page opened, but no medicine rows were found.");
+                    } else if (html.length() > 3 * 1024 * 1024) {
+                        finishTehseenCapture(null, 0, "The Tehseen offer page is larger than BillMate's supported import size.");
+                    } else {
+                        finishTehseenCapture(html, count, null);
+                    }
+                    return;
+                }
+                if (result.has("follow")) {
+                    String next = result.optString("follow");
+                    if (!TehseenOfferCapture.isAllowedUrl(next)) {
+                        finishTehseenCapture(null, 0, "Tehseen's OfferList link points outside the supported offer page.");
+                    } else {
+                        tehseenCaptureWeb.loadUrl(next);
+                    }
+                    return;
+                }
+            } catch (Exception ignored) {
+                // Dynamic supplier pages can take several seconds to populate.
+            }
+            if (tehseenAttempts++ < 18) {
+                tehseenHandler.postDelayed(() -> inspectTehseenPage(generation), 1000);
+            } else {
+                finishTehseenCapture(null, 0,
+                    "Tehseen opened, but its OfferList table was not available to BillMate. Check that the offer link displays the medicine rows in Chrome.");
+            }
+        });
+    }
+
+    private void finishTehseenCapture(String html, int count, String error) {
+        if (!tehseenCaptureBusy) return;
+        tehseenCaptureBusy = false;
+        if (tehseenTimeout != null) tehseenHandler.removeCallbacks(tehseenTimeout);
+        JavaScriptReplyProxy reply = tehseenReply;
+        String id = tehseenRequestId;
+        tehseenReply = null;
+        tehseenRequestId = null;
+        postTehseenReply(reply, id, html, count, error);
+        if (tehseenCaptureWeb != null) {
+            tehseenCaptureWeb.stopLoading();
+            tehseenCaptureWeb.postDelayed(() -> {
+                if (tehseenCaptureWeb != null) tehseenCaptureWeb.loadUrl("about:blank");
+            }, 100);
+        }
+    }
+
+    private void postTehseenReply(JavaScriptReplyProxy reply, String id, String html, int count, String error) {
+        if (reply == null) return;
+        try {
+            JSONObject response = new JSONObject().put("id", id == null ? "" : id);
+            if (error != null) response.put("error", error);
+            else response.put("html", html).put("count", count);
+            reply.postMessage(response.toString());
+        } catch (Exception ignored) {
+            // The originating BillMate page may have navigated away.
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -1034,6 +1200,12 @@ public final class MainActivity extends FragmentActivity {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         worker.shutdown();
         web.destroy();
+        if (tehseenTimeout != null) tehseenHandler.removeCallbacks(tehseenTimeout);
+        if (tehseenCaptureWeb != null) {
+            tehseenCaptureWeb.stopLoading();
+            tehseenCaptureWeb.destroy();
+            tehseenCaptureWeb = null;
+        }
         super.onDestroy();
     }
 }
