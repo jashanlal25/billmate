@@ -19,8 +19,8 @@
       }).join('');
 
       var pageText = sourceDocument.body ? (sourceDocument.body.innerText || '') : '';
-      var listMatch = pageText.match(/List\\s*No\\s*:?\\s*([A-Za-z0-9+/_-]+)/i);
-      var header = pageText.split(/\\r?\\n/).map(function(line){
+      var listMatch = pageText.match(/List\s*No\s*:?\s*([A-Za-z0-9+/_-]+)/i);
+      var header = pageText.split(/\r?\n/).map(function(line){
         return line.trim();
       }).filter(Boolean).slice(0, 18).join(' | ').slice(0, 1400);
       var safeHeader = header.replace(/[&<>"]/g, function(ch){
