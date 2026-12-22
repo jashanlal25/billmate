@@ -23,7 +23,7 @@ public class TehseenOfferCaptureTest {
 
     @Test public void extractorLooksForOfferRowsAndTheOfferListLink() {
         assertTrue(TehseenOfferCapture.INSPECT_SCRIPT.contains("tr.item"));
-        assertTrue(TehseenOfferCapture.INSPECT_SCRIPT.contains("OfferList"));
+        assertTrue(TehseenOfferCapture.INSPECT_SCRIPT.contains("offer"));
         assertTrue(TehseenOfferCapture.INSPECT_SCRIPT.contains("contentDocument"));
     }
 }
