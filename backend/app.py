@@ -2697,7 +2697,11 @@ def _fetch_supplier_offer(url):
     from supplier_showcase import decode_showcase_html
     soup = _get_bs4().BeautifulSoup(decode_showcase_html(html.decode('utf-8', errors='replace')), 'html.parser')
     table = soup.find('tbody', id=table_id)
-    if not table or not html.rstrip(b' \r\n\t\x1a').lower().endswith(b'</html>'):
+    # Tehseen's hosted offer endpoint can return a complete offer table without
+    # the outer </html> terminator (unlike the saved .HTM download). The rows
+    # are validated by import_items before preview/import, so do not reject a
+    # usable table solely because the document wrapper is incomplete.
+    if not table:
         raise ValueError('The supplier page is incomplete or has no offer table.')
     return soup, table.find_all('tr', class_=row_class, recursive=False)
 
