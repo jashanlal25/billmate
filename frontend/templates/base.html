@@ -35,7 +35,7 @@ fetch('/api/android/latest').then(r=>r.json()).then(m=>{
 // The native APK supplies its actual installed version and the remaining
 // launch window after the page loads. Never compare the server version to itself.
 window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, remainingMs) {
-  if (!(window.__BILLMATE_NATIVE__ && window.BillMateNativeShare &&
+  if (!(window.BillMateNativeShare &&
         typeof window.BillMateNativeShare.postMessage === 'function')) return;
   const remaining = Math.max(0, Number(remainingMs) || 0);
   if (!remaining || document.getElementById('billmateAppUpdateNotice')) return;
