@@ -67,20 +67,22 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
   notice.type = 'button';
   notice.textContent = '⬆ New update available · v' + String(version || '');
   notice.setAttribute('aria-label', 'BillMate update available. Tap to update the app.');
-  notice.style.cssText = 'position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);z-index:1002;max-width:90vw;padding:8px 16px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 16px #0005;cursor:pointer';
+  notice.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:10020;max-width:calc(100vw - 24px);padding:8px 16px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 16px #0005;cursor:pointer';
   notice.addEventListener('click', () => bridge.postMessage(JSON.stringify({action:'check_update'})));
   nav.appendChild(notice);
   window.setTimeout(() => notice.remove(), remaining);
 }
 
-// APK 1.17 has the native marker and message bridge, but predates the version
-// callback. Wait briefly for 1.18's callback; if it never arrives, this is an
-// older native APK. Ordinary browsers/PWAs never enter this path.
+// Legacy APK detection uses the native app's User-Agent version. The native
+// marker depends on DOCUMENT_START_SCRIPT support and is not required for the
+// update banner. The bridge is still required for the tap-to-update action.
 (function initLegacyNativeUpdateNotice() {
-  if (!window.__BILLMATE_NATIVE__ || !window.BillMateNativeShare ||
-      typeof window.BillMateNativeShare.postMessage !== 'function') return;
+  const bridge = window.BillMateNativeShare;
+  if (!bridge || typeof bridge.postMessage !== 'function') return;
+  const match = String(navigator.userAgent || '').match(/BillMateNative\\/(\\d+(?:\\.\\d+)*)/i);
+  if (!match || compareVersions(match[1], '1.18') >= 0) return;
   window.setTimeout(() => {
-    if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__) return;
+    if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__ || document.getElementById('billmateAppUpdateNotice')) return;
     let remaining = 120000;
     try {
       let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
@@ -94,9 +96,11 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
     fetch('/api/android/latest', {cache:'no-store'}).then(r => {
       if (!r.ok) throw new Error('Update check failed');
       return r.json();
-    }).then(meta => addBillMateUpdateNotice(meta.version, remaining, window.BillMateNativeShare))
-      .catch(() => {});
-  }, 1500);
+    }).then(meta => {
+      if (compareVersions(match[1], meta.version) >= 0) return;
+      addBillMateUpdateNotice(meta.version, remaining, bridge);
+    }).catch(() => {});
+  }, 250);
 })();</script>
 <script>
 // BillMate now uses the native Android APK instead of the legacy PWA.
