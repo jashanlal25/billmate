@@ -90,16 +90,21 @@ db.init_app(app)
 migrate = Migrate(app, db)
 
 # Public APK metadata + download proxy. Keeps GitHub/repository URLs out of the browser.
-ANDROID_APK_VERSION = '1.16'
-ANDROID_APK_VERSION_CODE = 17
+ANDROID_APK_VERSION = '1.17'
+ANDROID_APK_VERSION_CODE = 18
 
 @app.route('/api/android/latest')
 def android_latest():
-    return jsonify({
+    response = jsonify({
         'version': ANDROID_APK_VERSION,
         'version_code': ANDROID_APK_VERSION_CODE,
         'download_url': f'/download/android?v={ANDROID_APK_VERSION_CODE}',
     })
+    # The installed APK checks this endpoint directly; never let a CDN or
+    # WebView cache an older version number after a release is published.
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    return response
 
 @app.route('/download/android')
 def download_android_apk():
