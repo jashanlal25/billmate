@@ -294,10 +294,16 @@ public final class MainActivity extends FragmentActivity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(tehseenCaptureWeb, false);
+        // Keep the supplier page at the real phone viewport so responsive
+        // layouts do not hide the offer table as they would in a 1px WebView.
+        // It is transparent and non-interactive; taps continue to the BillMate view.
         tehseenCaptureWeb.setAlpha(0f);
+        tehseenCaptureWeb.setClickable(false);
+        tehseenCaptureWeb.setFocusable(false);
+        tehseenCaptureWeb.setFocusableInTouchMode(false);
         tehseenCaptureWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         parent.addView(tehseenCaptureWeb,
-            new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
+            new FrameLayout.LayoutParams(-1, -1));
         tehseenCaptureWeb.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
