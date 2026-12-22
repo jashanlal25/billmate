@@ -38,6 +38,8 @@ import org.json.*;
 public final class MainActivity extends FragmentActivity {
     private static final int PICK_FILE = 10, SAVE_FILE = 11, UPDATE_PERMISSION = 12, PICK_CONTACT = 13, CONTACT_PERMISSION = 14;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // The update notice is eligible only during the first two minutes of this app launch.
+    private final long appOpenedAtElapsedMs = android.os.SystemClock.elapsedRealtime();
     private WebView web;
     private TextView status;
     private LinearLayout toolbar;
@@ -226,7 +228,13 @@ public final class MainActivity extends FragmentActivity {
             @Override public void onPageFinished(WebView view, String url) {
                 // Persist the authenticated WebView cookie after navigation/login so
                 // closing or backgrounding the APK does not behave like Logout.
-                if (ShareUpload.isTrusted(url)) CookieManager.getInstance().flush();
+                if (ShareUpload.isTrusted(url)) {
+                    CookieManager.getInstance().flush();
+                    long remaining = Math.max(0L, 120000L - (android.os.SystemClock.elapsedRealtime() - appOpenedAtElapsedMs));
+                    String noticeInit = "if(window.BillMateUpdateNoticeInit)window.BillMateUpdateNoticeInit("
+                        + org.json.JSONObject.quote(BuildConfig.VERSION_NAME) + "," + BuildConfig.VERSION_CODE + "," + remaining + ");";
+                    view.evaluateJavascript(noticeInit, null);
+                }
                 if (!busy && retry.getVisibility() != View.VISIBLE) toolbar.setVisibility(View.GONE);
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
