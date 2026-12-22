@@ -214,3 +214,27 @@ def test_newer_showcase_upload_and_corrupt_checksum(env):
 def test_unsupported_or_malformed_data_is_rejected(before, after):
     with pytest.raises(ValueError):
         decode_showcase_html(showcase(ROWS).replace(before, after))
+
+
+
+def test_tehseen_six_column_cash_rows_preserve_vendor_code(env):
+    # Tehseen CASH lists use six cells: Code | Name | Qty | Offer | Bonus | TP.
+    namespace = env.application.view_functions['import_items'].__globals__
+    tree = ast.parse((Path(__file__).resolve().parents[1] / 'backend/app.py').read_text())
+    parser = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_parse_offer_cell')
+    exec(compile(ast.Module(body=[parser], type_ignores=[]), 'parser', 'exec'), namespace)
+
+    html = (
+        '<!doctype html><html><body><div>S.K.R MEDICOS</div><div>List No: 000682</div>'
+        '<table><tbody id="myTable"><tr class="item">'
+        '<td>F575</td><td>BRUFEN DS SYP</td><td><input class="qty" id="nameid1"></td>'
+        '<td>3.00%</td><td></td><td colspan="2">100.37</td>'
+        '</tr></tbody></table></body></html>'
+    )
+    response = upload(env, html, vendor='S.K.R MEDICOS')
+    assert response.status_code == 200, response.json
+    item = Item.query.one()
+    assert (item.name, item.vendor, item.vendor_code, item.vendor_list_no) == (
+        'BRUFEN DS SYP', 'S.K.R MEDICOS', 'F575', '000682'
+    )
+    assert (float(item.tp), float(item.discount_pct)) == (100.37, 3.0)
