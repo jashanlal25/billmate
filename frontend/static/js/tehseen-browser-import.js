@@ -23,7 +23,7 @@
         return '<tr class="item">' + cells.map(function(cell){
           var value = cell.querySelector('input,button,select,textarea')
             ? ''
-            : (cell.innerText || cell.textContent || '').replace(/\\s+/g, ' ').trim();
+            : (cell.innerText || cell.textContent || '').replace(/\s+/g, ' ').trim();
           return '<td>' + escapeCell(value) + '</td>';
         }).join('') + '</tr>';
       }).join('');
