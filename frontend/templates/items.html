@@ -1042,6 +1042,46 @@ async function doImport(){
   const vendor = (document.getElementById('importVendor').value || '').trim() || (_importFile ? _vendorFromFilename(_importFile.name) : '');
   if(url && !supplierNames.includes(vendor)){ _showImportResult(false, 'Choose an existing supplier before previewing.'); return; }
 
+  // Tehseen blocks BillMate's server fetch. On the native APK, capture its
+  // rendered offer table on the phone and hand the HTML to the normal importer.
+  if(url && window.BillMateTehseenImport?.isTehseenUrl(url)){
+    btn.disabled = true;
+    btn.textContent = 'Reading Tehseen offer…';
+    try{
+      const captured = await window.BillMateTehseenImport.capture(url);
+      if(!document.getElementById('importModal').classList.contains('open') ||
+         document.getElementById('importOfferUrl').value.trim() !== url ||
+         document.getElementById('importVendor').value.trim() !== vendor) return;
+      const parsedDoc = new DOMParser().parseFromString(captured.html, 'text/html');
+      const rows = Array.from(parsedDoc.querySelectorAll('tr.item')).filter(row => {
+        const cells = row.querySelectorAll('td');
+        return cells.length >= 6 && (cells[1].textContent || '').trim();
+      });
+      if(!rows.length || rows.length !== captured.count){
+        throw new Error('The Tehseen page did not return a complete medicine table. No inventory was changed.');
+      }
+      const sample = rows.slice(0, 4).map(row => {
+        const cells = row.querySelectorAll('td');
+        return `${cells[1].textContent.trim()} · ${cells[3].textContent.trim()} · T.P. ${cells[5].textContent.trim()}`;
+      }).join('\\n');
+      if(!window.confirm(`Tehseen offer list loaded: ${rows.length} medicine rows for ${vendor}.\\n\\n${sample}\\n\\nContinue to import this supplier list?`)) return;
+
+      const selectedVendor = vendor;
+      const file = new File([captured.html], `TEHSEEN_OFFER_${Date.now()}.HTM`, {type:'text/html'});
+      document.getElementById('importOfferUrl').value = '';
+      await prepareImportFile(file);
+      document.getElementById('importVendor').value = selectedVendor;
+      await doImport();
+    }catch(error){
+      _showImportResult(false, error.message || 'Could not read the Tehseen offer page.');
+    }finally{
+      btn.textContent = document.getElementById('importOfferUrl').value.trim() ? 'Preview Import' : 'Import';
+      btn.disabled = !_importFile && !document.getElementById('importOfferUrl').value.trim();
+      btn.style.opacity = btn.disabled ? '.5' : '1';
+    }
+    return;
+  }
+
   // ── Guest: parse client-side, save to localStorage ──────────────────────────
   if(IS_GUEST){
     const used = _importQuotaUsed();
@@ -1333,6 +1373,7 @@ document.addEventListener('focusout',e=>{
   }
 });
 </script>
+<script src="/static/js/tehseen-native-import.js?v=20261223"></script>
 <script src="/static/js/confirm-dialog.js?v=20261003"></script>
 <script src="/static/js/account-dialog.js?v=20261003-account"></script>
 </body>
