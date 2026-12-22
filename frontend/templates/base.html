@@ -37,7 +37,7 @@ fetch('/api/android/latest').then(r=>r.json()).then(m=>{
 (function initNativeUpdateNotice() {
   const bridge = window.BillMateNativeShare;
   if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const match = (navigator.userAgent || '').match(/BillMateNative\\/([0-9]+(?:\\.[0-9]+)*)/i);
+  const match = (navigator.userAgent || '').match(/BillMateNative\/([0-9]+(?:\.[0-9]+)*)/i);
   if (!match) return; // Browser/PWA users never see APK update prompts.
   const installed = match[1].split('.').map(n => Number(n) || 0);
   const compare = (a, b) => {
