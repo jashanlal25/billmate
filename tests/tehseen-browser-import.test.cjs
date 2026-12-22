@@ -26,3 +26,58 @@ test('Tehseen browser helper creates a self-contained bookmarklet for the live o
   assert.match(script, /createObjectURL/);
   assert.doesNotMatch(script, /fetch\s*\(/);
 });
+
+
+test('bookmarklet exports six-column CASH rows as a clean importable HTML file', () => {
+  const sandbox = { window: {}, module: { exports: {} } };
+  vm.runInNewContext(source, sandbox, { filename: 'tehseen-browser-import.js' });
+  const script = sandbox.module.exports.createBookmarklet().slice('javascript:'.length);
+
+  const cell = value => ({
+    tagName: 'TD',
+    innerText: value,
+    textContent: value,
+    querySelector: () => null
+  });
+  const row = {
+    children: [
+      cell('F575'), cell('BRUFEN DS SYP'), cell(''),
+      cell('3.00%'), cell(''), cell('100.37')
+    ]
+  };
+  const listBody = { querySelectorAll: selector => selector === 'tr.item' ? [row] : [] };
+  let exportedFile = null;
+  const document = {
+    body: { innerText: 'S.K.R MEDICOS\\nList No: 000682', appendChild() {} },
+    querySelector: selector => selector === '#myTable' ? listBody : null,
+    querySelectorAll: () => [],
+    createElement: () => ({ click() {}, remove() {} })
+  };
+  class FakeFile {
+    constructor(parts, name, options) {
+      this.parts = parts;
+      this.name = name;
+      this.type = options.type;
+    }
+  }
+  const URLApi = {
+    createObjectURL: file => { exportedFile = file; return 'blob:test'; },
+    revokeObjectURL() {}
+  };
+
+  new Function('document', 'window', 'navigator', 'File', 'URL', 'setTimeout', script)(
+    document, { alert() {} }, {}, FakeFile, URLApi, () => {}
+  );
+
+  assert.ok(exportedFile);
+  assert.equal(exportedFile.name, 'TEHSEEN_OFFER_000682.HTM');
+  const html = exportedFile.parts.join('');
+  assert.match(html, /id="myTable"/);
+  assert.match(html, /class="item"/);
+  assert.match(html, /F575/);
+  assert.match(html, /BRUFEN DS SYP/);
+  assert.match(html, /3\\.00%/);
+  assert.match(html, /100\\.37/);
+  assert.doesNotMatch(html, /<input|<script|onerror=/i);
+  assert.equal((html.match(/<td>/g) || []).length, 6);
+});
