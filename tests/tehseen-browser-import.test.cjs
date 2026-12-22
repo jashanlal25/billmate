@@ -76,9 +76,9 @@ test('bookmarklet exports Tehseen CASH rows in production-compatible seven-cell 
   assert.match(html, /class="item"/);
   assert.match(html, /F575/);
   assert.match(html, /BRUFEN DS SYP/);
-  assert.match(html, /3\\.00%/);
-  assert.match(html, /100\\.37/);
+  assert.match(html, /3\.00%/);
+  assert.match(html, /100\.37/);
   assert.doesNotMatch(html, /<input|<script|onerror=/i);
   assert.equal((html.match(/<td>/g) || []).length, 7);
-  assert.match(html, /<td>0<\\/td><\\/tr>/);
+  assert.match(html, /<td>0<\/td><\/tr>/);
 });
