@@ -32,9 +32,10 @@ fetch('/api/android/latest').then(r=>r.json()).then(m=>{
 <script src="{{ url_for('static', filename='js/contact-picker.js') }}?v=1"></script>
 {% block scripts %}{% endblock %}
 <script>
-// Native APK 1.17+ calls this after each trusted page load with its
-// actual installed version and remaining time in the two-minute launch window.
+// APK 1.18 reports its installed version after page load. Mark the callback
+// as handled even when current, so the legacy fallback never shows a false prompt.
 window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, remainingMs) {
+  window.__BILLMATE_UPDATE_NOTICE_CHECKED__ = true;
   const bridge = window.BillMateNativeShare;
   if (!bridge || typeof bridge.postMessage !== 'function') return;
   const remaining = Math.max(0, Number(remainingMs) || 0);
@@ -50,7 +51,6 @@ window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, rema
   }).catch(() => {});
 };
 
-// Fallback for older APKs that do not inject the installed version callback.
 function compareVersions(a, b) {
   const aa = String(a || '0').split('.').map(n => Number(n) || 0);
   const bb = String(b || '0').split('.').map(n => Number(n) || 0);
@@ -73,27 +73,30 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
   window.setTimeout(() => notice.remove(), remaining);
 }
 
-// Fallback user-agent detection for native builds predating the callback.
-(function initOlderNativeUpdateNotice() {
-  const bridge = window.BillMateNativeShare;
-  if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const match = (navigator.userAgent || '').match(/BillMateNative\/([0-9]+(?:\.[0-9]+)*)/i);
-  if (!match) return;
-  const installedVersion = match[1];
-  let remaining = 120000;
-  try {
-    let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
-    if (!openedAt || Date.now() - openedAt > 120000) {
-      openedAt = Date.now();
-      sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
-    }
-    remaining = Math.max(0, 120000 - (Date.now() - openedAt));
-  } catch (_) {}
-  if (!remaining) return;
-  fetch('/api/android/latest', {cache:'no-store'}).then(r => r.json()).then(meta => {
-    if (compareVersions(installedVersion, meta.version) >= 0) return;
-    addBillMateUpdateNotice(meta.version, remaining, bridge);
-  }).catch(() => {});
+// APK 1.17 has the native marker and message bridge, but predates the version
+// callback. Wait briefly for 1.18's callback; if it never arrives, this is an
+// older native APK. Ordinary browsers/PWAs never enter this path.
+(function initLegacyNativeUpdateNotice() {
+  if (!window.__BILLMATE_NATIVE__ || !window.BillMateNativeShare ||
+      typeof window.BillMateNativeShare.postMessage !== 'function') return;
+  window.setTimeout(() => {
+    if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__) return;
+    let remaining = 120000;
+    try {
+      let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
+      if (!openedAt || Date.now() - openedAt > 120000) {
+        openedAt = Date.now();
+        sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
+      }
+      remaining = Math.max(0, 120000 - (Date.now() - openedAt));
+    } catch (_) {}
+    if (!remaining) return;
+    fetch('/api/android/latest', {cache:'no-store'}).then(r => {
+      if (!r.ok) throw new Error('Update check failed');
+      return r.json();
+    }).then(meta => addBillMateUpdateNotice(meta.version, remaining, window.BillMateNativeShare))
+      .catch(() => {});
+  }, 1500);
 })();</script>
 <script>
 // BillMate now uses the native Android APK instead of the legacy PWA.
