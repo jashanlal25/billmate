@@ -79,7 +79,7 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
 (function initLegacyNativeUpdateNotice() {
   const bridge = window.BillMateNativeShare;
   if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const match = String(navigator.userAgent || '').match(/BillMateNative\\/(\\d+(?:\\.\\d+)*)/i);
+  const match = String(navigator.userAgent || '').match(/BillMateNative\/(\d+(?:\.\d+)*)/i);
   if (!match || compareVersions(match[1], '1.18') >= 0) return;
   window.setTimeout(() => {
     if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__ || document.getElementById('billmateAppUpdateNotice')) return;
