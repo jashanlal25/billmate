@@ -95,6 +95,31 @@ def fetcher():
     return namespace['_fetch_supplier_offer']
 
 
+def test_tehseen_offer_table_without_document_closing_tag():
+    # The Tehseen hosted link may omit the final document wrapper even though
+    # its offer table is fully present. The downloaded .HTM can still be valid.
+    html = (
+        '<!DOCTYPE html><html><body><table><tbody id="myTable">'
+        '<tr class="item"><td>F575</td><td>BRUFEN DS SYP</td><td></td>'
+        '<td>3.00%</td><td></td><td>100.37</td></tr>'
+        '</tbody></table>'
+    )
+    headers = Message(); headers['Content-Type'] = 'text/html; charset=utf-8'
+    with patch('http.client.HTTPSConnection') as connect:
+        response = connect.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.headers = headers
+        response.read.return_value = html.encode()
+        soup, rows = fetcher()(
+            'https://tehseentraders.com/offer-upload/index.php?open=u-dcee47f26c576138-skrmedicos-cash-22'
+        )
+        assert len(rows) == 1
+        assert [cell.get_text(' ', strip=True) for cell in rows[0].find_all('td', recursive=False)] == [
+            'F575', 'BRUFEN DS SYP', '', '3.00%', '', '100.37'
+        ]
+        connect.assert_called_with('tehseentraders.com', timeout=20)
+
+
 def test_short_link_and_existing_provider_fetch():
     headers = Message(); headers['Content-Type'] = 'text/html; charset=utf-8'
     with patch('http.client.HTTPSConnection') as connect:
