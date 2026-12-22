@@ -118,6 +118,9 @@ def test_tehseen_offer_table_without_document_closing_tag():
             'F575', 'BRUFEN DS SYP', '', '3.00%', '', '100.37'
         ]
         connect.assert_called_with('tehseentraders.com', timeout=20)
+        request_headers = connect.return_value.request.call_args.kwargs['headers']
+        assert 'Chrome/' in request_headers['User-Agent']
+        assert request_headers['Referer'] == 'https://tehseentraders.com/'
 
 
 def test_short_link_and_existing_provider_fetch():
