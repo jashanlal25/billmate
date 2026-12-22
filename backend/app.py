@@ -2681,7 +2681,19 @@ def _fetch_supplier_offer(url):
     limit = 8 * 1024 * 1024
     connection = HTTPSConnection(host, timeout=20)
     try:
-        connection.request('GET', path, headers={'User-Agent': 'Mozilla/5.0 (compatible; Billmate Offer Import)'})
+        request_headers = {'User-Agent': 'Mozilla/5.0 (compatible; Billmate Offer Import)'}
+        if host == 'tehseentraders.com':
+            # Tehseen's endpoint serves the offer page through its browser-facing
+            # PHP route; request it as a normal browser rather than a generic bot.
+            request_headers = {
+                'User-Agent': ('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+                               '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'),
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Referer': 'https://tehseentraders.com/',
+                'Accept-Encoding': 'identity',
+            }
+        connection.request('GET', path, headers=request_headers)
         with connection.getresponse() as response:
             if host in ('anas-system.com', 'anassystem.com') and response.status in (401, 403, 410):
                 raise ValueError('Anas System denied access. Ask your vendor for a fresh offer link.')
