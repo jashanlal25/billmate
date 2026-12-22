@@ -299,6 +299,7 @@ public final class MainActivity extends FragmentActivity {
         // It is transparent and non-interactive; taps continue to the BillMate view.
         tehseenCaptureWeb.setAlpha(0f);
         tehseenCaptureWeb.setClickable(false);
+        tehseenCaptureWeb.setLongClickable(false);
         tehseenCaptureWeb.setFocusable(false);
         tehseenCaptureWeb.setFocusableInTouchMode(false);
         tehseenCaptureWeb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
