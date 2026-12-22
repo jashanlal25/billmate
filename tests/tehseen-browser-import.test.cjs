@@ -28,7 +28,7 @@ test('Tehseen browser helper creates a self-contained bookmarklet for the live o
 });
 
 
-test('bookmarklet exports six-column CASH rows as a clean importable HTML file', () => {
+test('bookmarklet exports Tehseen CASH rows in production-compatible seven-cell HTML', () => {
   const sandbox = { window: {}, module: { exports: {} } };
   vm.runInNewContext(source, sandbox, { filename: 'tehseen-browser-import.js' });
   const script = sandbox.module.exports.createBookmarklet().slice('javascript:'.length);
@@ -79,5 +79,6 @@ test('bookmarklet exports six-column CASH rows as a clean importable HTML file',
   assert.match(html, /3\\.00%/);
   assert.match(html, /100\\.37/);
   assert.doesNotMatch(html, /<input|<script|onerror=/i);
-  assert.equal((html.match(/<td>/g) || []).length, 6);
+  assert.equal((html.match(/<td>/g) || []).length, 7);
+  assert.match(html, /<td>0<\\/td><\\/tr>/);
 });
