@@ -2679,33 +2679,58 @@ def _fetch_supplier_offer(url):
     else:
         raise ValueError('Use a supported Tehseen Traders or Anas System HTTPS offer link.')
     limit = 8 * 1024 * 1024
-    connection = HTTPSConnection(host, timeout=20)
-    try:
-        request_headers = {'User-Agent': 'Mozilla/5.0 (compatible; Billmate Offer Import)'}
-        if host == 'tehseentraders.com':
-            # Tehseen's endpoint serves the offer page through its browser-facing
-            # PHP route; request it as a normal browser rather than a generic bot.
-            request_headers = {
-                'User-Agent': ('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-                               '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'),
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Referer': 'https://tehseentraders.com/',
-                'Accept-Encoding': 'identity',
-            }
-        connection.request('GET', path, headers=request_headers)
-        with connection.getresponse() as response:
-            if host in ('anas-system.com', 'anassystem.com') and response.status in (401, 403, 410):
-                raise ValueError('Anas System denied access. Ask your vendor for a fresh offer link.')
-            if response.status != 200 or response.headers.get_content_type() != 'text/html':
-                raise ValueError('The supplier link did not return an offer page.')
-            html = response.read(limit + 1)
-            if len(html) > limit:
-                raise ValueError('The supplier page exceeds the 8 MB link limit.')
-    except (OSError, HTTPException):
-        raise ValueError('Could not download the supplier list. Try again.') from None
-    finally:
-        connection.close()
+    # Follow a small number of same-site redirects. Tehseen's PHP share links
+    # can redirect before serving the actual offer document.
+    current_host = host
+    current_path = path
+    html = None
+    for redirect_count in range(6):
+        connection = HTTPSConnection(current_host, timeout=20)
+        try:
+            request_headers = {'User-Agent': 'Mozilla/5.0 (compatible; Billmate Offer Import)'}
+            if host == 'tehseentraders.com':
+                request_headers = {
+                    'User-Agent': ('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+                                   '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'),
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    'Referer': 'https://tehseentraders.com/',
+                    'Accept-Encoding': 'identity',
+                }
+            connection.request('GET', current_path, headers=request_headers)
+            with connection.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.headers.get('Location')
+                    if not location or redirect_count >= 5:
+                        raise ValueError('The supplier link has too many or invalid redirects.')
+                    from urllib.parse import urljoin, urlsplit
+                    redirected = urlsplit(urljoin('https://' + current_host + current_path, location))
+                    allowed_hosts = {'tehseentraders.com', 'www.tehseentraders.com'}
+                    if (redirected.scheme != 'https' or redirected.hostname not in allowed_hosts
+                            or redirected.username or redirected.password):
+                        raise ValueError('The supplier link redirected outside the supported supplier website.')
+                    current_host = redirected.hostname
+                    current_path = redirected.path or '/'
+                    if redirected.query:
+                        current_path += '?' + redirected.query
+                    continue
+                if response.status != 200:
+                    if host in ('anas-system.com', 'anassystem.com') and response.status in (401, 403, 410):
+                        raise ValueError('Anas System denied access. Ask your vendor for a fresh offer link.')
+                    raise ValueError(f'The supplier website returned HTTP {response.status}, not an offer page.')
+                content_type = response.headers.get_content_type()
+                if content_type != 'text/html':
+                    raise ValueError(f'The supplier website returned {content_type or "an unknown content type"}, not HTML.')
+                html = response.read(limit + 1)
+                if len(html) > limit:
+                    raise ValueError('The supplier page exceeds the 8 MB link limit.')
+                break
+        except (OSError, HTTPException):
+            raise ValueError('Could not download the supplier list. Try again.') from None
+        finally:
+            connection.close()
+    if html is None:
+        raise ValueError('The supplier link could not be followed to an offer page.')
     from supplier_showcase import decode_showcase_html
     soup = _get_bs4().BeautifulSoup(decode_showcase_html(html.decode('utf-8', errors='replace')), 'html.parser')
     table = soup.find('tbody', id=table_id)
