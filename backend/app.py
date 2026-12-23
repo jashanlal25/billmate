@@ -3049,9 +3049,22 @@ def import_items(assembled_file=None, completed_upload=None):
             raise ValueError('No valid items found; the previous catalogue was kept')
         if skipped:
             raise ValueError('Some item rows are invalid; the previous catalogue was kept')
-        if not own_stock and _key(vendor) != 'stock':
-            # Soft archive only this supplier's imported rows. Historical lines
-            # and IDs stay intact. Never hide stock balances or manual entries.
+        if own_stock:
+            # A STOCK export is the shop's current private stock catalogue.
+            # Archive only previously imported STOCK rows missing from this
+            # complete snapshot. Keep item IDs, quantities and historical
+            # invoice/purchase references intact; never touch vendor/global rows.
+            for item in existing_items:
+                if (_key(item.vendor) != 'stock' or id(item) in seen_items
+                        or not item.is_active or not (item.vendor_code or item.vendor_list_no)):
+                    continue
+                if item.qty:
+                    stock_kept += 1
+                item.is_active = False
+                archived += 1
+        elif _key(vendor) != 'stock':
+            # Supplier imports replace only that supplier's imported offers.
+            # Historical lines and IDs stay intact. Never hide manual entries.
             for item in existing_items:
                 if (_key(item.vendor) != _key(vendor) or id(item) in seen_items
                         or not item.is_active or not (item.vendor_code or item.vendor_list_no)):
