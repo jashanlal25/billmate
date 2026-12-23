@@ -2949,7 +2949,10 @@ def import_items(assembled_file=None, completed_upload=None):
             item.is_active = True
             if vendor:
                 item.vendor = vendor
-            if stock_qty > 0:
+            # STOCK files are complete snapshots: zero is a real quantity
+            # and must replace the previous value. Supplier offers, by contrast,
+            # must not overwrite shop stock with their usually-zero quantity.
+            if own_stock or stock_qty > 0:
                 item.qty = stock_qty
             updated += 1
         else:
