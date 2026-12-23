@@ -1000,9 +1000,7 @@ async function identifyOfferSupplier(){
         supplierFromLink = supplierNames.filter(name => {
           const key = normalize(name);
           if(!key) return false;
-          const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\      const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
-      const exactMatches = [...new Set(candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean))];');
-          return new RegExp('(?:^|-)'+escaped+'(?:-|$)', 'i').test(openToken);
+          return openToken.split('-').some(segment => normalize(segment) === key);
         });
       } catch(e) {}
       const exactMatches = [...new Set([
