@@ -56,5 +56,24 @@
     });
   }
 
-  window.BillMateTehseenImport = {isTehseenUrl, capture};
+
+  function matchSuppliersFromLink(supplierNames, raw) {
+    const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase()
+      .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, '');
+    try {
+      const openToken = new URL(raw).searchParams.get('open') || '';
+      return [...new Set(supplierNames.filter(name => {
+        const key = normalize(name);
+        if (!key) return false;
+        return openToken.split('-').some(segment => {
+          const slug = normalize(segment);
+          if (slug === key) return true;
+          const suffix = slug.slice(key.length);
+          return slug.startsWith(key) && suffix.length > 0 && suffix[0] >= '0' && suffix[0] <= '9';
+        });
+      }))];
+    } catch (_) { return []; }
+  }
+
+  window.BillMateTehseenImport = {isTehseenUrl, capture, matchSuppliersFromLink};
 })();

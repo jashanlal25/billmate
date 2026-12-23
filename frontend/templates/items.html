@@ -335,6 +335,7 @@ input[type=number]{-moz-appearance:textfield}
     <div class="form-group" style="margin-top:14px">
       <label for="importOfferUrl">Or paste a vendor offer link</label>
       <input type="url" id="importOfferUrl" placeholder="Provide link here" autocomplete="off" oninput="prepareOfferLink()">
+      <button type="button" id="identifyVendorBtn" class="btn btn-secondary" style="display:none;margin-top:8px" onclick="identifyOfferSupplier()">Identify Supplier</button>
     </div>
     {% endif %}
     <div class="form-group" id="importVendorRow" style="display:none;margin-top:14px">
@@ -910,7 +911,17 @@ function _setImportVendor(name, visible, hint = 'Use the same supplier name each
 
 function openImportModal(){
   _importFile = null;
+  // Reset all offer-link detection UI when opening a fresh import session.
+  // The modal DOM is reused, so the Identify button can otherwise remain
+  // visible from the previous link after the modal was closed.
+  ++_offerDetectSeq;
   if(!IS_GUEST) document.getElementById('importOfferUrl').value = '';
+  const identifyBtn = document.getElementById('identifyVendorBtn');
+  if(identifyBtn){
+    identifyBtn.style.display = 'none';
+    identifyBtn.disabled = false;
+    identifyBtn.textContent = 'Identify Supplier';
+  }
   document.getElementById('importFileName').textContent = '';
   document.getElementById('importResult').style.display = 'none';
   document.getElementById('importFileInput').value = '';
@@ -954,20 +965,86 @@ function importFileChosen(input){
 // Central entry point for giving the import modal a file — used by manual
 // file selection, drag & drop, AND WhatsApp-shared files (Web Share Target),
 // so vendor inference and validation behave identically for all three.
+let _offerDetectSeq = 0;
+async function identifyOfferSupplier(){
+  const url = document.getElementById('importOfferUrl').value.trim();
+  if(!url){ _showImportResult(false, 'Paste an offer link first.'); return; }
+  const btn = document.getElementById('identifyVendorBtn');
+  const input = document.getElementById('importVendor');
+  const hint = document.getElementById('importVendorHint');
+  const seq = ++_offerDetectSeq;
+  input.dataset.manualEdit = '0';
+  btn.disabled = true; btn.textContent = 'Identifying…';
+  hint.textContent = 'Checking the offer page for its actual supplier name…';
+  try{
+    let matched = '';
+    let message = '';
+    if(window.BillMateTehseenImport?.isTehseenUrl(url)){
+      // Tehseen is readable through the Android WebView capture bridge. Do
+      // not send this URL to Vercel: its server-side request cannot reproduce
+      // the authenticated/rendered offer page that Preview Import reads.
+      hint.textContent = 'Reading the Tehseen page on this device…';
+      const captured = await window.BillMateTehseenImport.capture(url);
+      const doc = new DOMParser().parseFromString(captured.html, 'text/html');
+      const selectors = [
+        '[itemprop="legalName"]', '.shopname', 'h1.shopname', 'h2.shopname',
+        '.company-name', '.business-name', '#shopName', '[data-business-name]',
+        'meta[property="og:site_name"]', 'meta[name="application-name"]'
+      ];
+      const candidates = [];
+      for(const selector of selectors){
+        doc.querySelectorAll(selector).forEach(node => {
+          const value = (node.getAttribute('content') || node.getAttribute('data-business-name') || node.textContent || '').trim();
+          if(value) candidates.push(value);
+        });
+      }
+      const normalize = value => value.normalize('NFKC').toLocaleLowerCase()
+        .replace(/&amp;/g, '&').replace(/[^\p{L}\p{N}]+/gu, '');
+      const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
+      // Tehseen offer links encode the supplier slug in the "open" token.
+      // Match saved suppliers against complete slug segments, including
+      // Tehseen's appended numeric/list identifiers.
+      const supplierFromLink = window.BillMateTehseenImport?.matchSuppliersFromLink(supplierNames, url) || [];
+      const exactMatches = [...new Set([
+        ...candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean),
+        ...supplierFromLink
+      ])];
+      if(exactMatches.length === 1) matched = exactMatches[0];
+      else if(exactMatches.length > 1) message = 'More than one supplier name was found. Please select the correct supplier manually.';
+      else message = 'Tehseen page was read, but its business name did not exactly match a saved supplier. Please select it manually.';
+    }else{
+      const body = new FormData(); body.append('offer_url', url);
+      const response = await fetch('/api/items/import/detect-vendor', {method:'POST', body});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || 'Could not identify supplier.');
+      matched = data.matched || '';
+      message = data.message || '';
+    }
+    if(seq !== _offerDetectSeq || document.getElementById('importOfferUrl').value.trim() !== url) return;
+    if(matched && input.dataset.manualEdit !== '1') input.value = matched;
+    hint.textContent = matched ? (message || 'Supplier identified. Check the name before importing.') : (message || 'Select the supplier manually if needed.');
+  }catch(e){
+    if(seq === _offerDetectSeq) hint.textContent = e.message || 'Could not identify automatically. Please select the supplier manually.';
+  }finally{
+    if(seq === _offerDetectSeq){ btn.disabled = false; btn.textContent = 'Identify Supplier'; }
+  }
+}
 function prepareOfferLink(){
   const url = document.getElementById('importOfferUrl').value.trim();
+  ++_offerDetectSeq;
   if(!url){ prepareImportFile(null); return; }
   _importFile = null;
   document.getElementById('importFileInput').value = '';
   document.getElementById('importFileName').textContent = '';
   document.getElementById('importModal').classList.remove('has-file');
   document.getElementById('importVendorRow').style.display = 'block';
-  document.getElementById('importVendorHint').textContent = 'Choose a supplier already saved in Billmate.';
+  document.getElementById('importVendorHint').textContent = 'Tap Identify Supplier to read the business name from this offer link.';
   document.getElementById('importResult').style.display = 'none';
   const btn = document.getElementById('importBtn');
-  btn.disabled = false;
-  btn.style.opacity = '1';
-  btn.textContent = 'Preview Import';
+  btn.disabled = false; btn.style.opacity = '1'; btn.textContent = 'Preview Import';
+  const identify = document.getElementById('identifyVendorBtn');
+  identify.style.display = url ? 'inline-block' : 'none';
+  identify.disabled = false; identify.textContent = 'Identify Supplier';
 }
 
 async function prepareImportFile(file){

@@ -50,3 +50,19 @@ test('rejects insecure Tehseen links and reports when the native bridge is missi
     /BillMate Android app to version 1.16/
   );
 });
+
+
+test('matches Pak Medicine House when Tehseen appends its list identifier to the slug', () => {
+  const api = makeContext(null).BillMateTehseenImport;
+  const url = 'https://tehseentraders.com/offer-upload/index.php?open=u-a22c551ddd9dd101-pakmedicinehouse000001c1';
+  assert.deepEqual(
+    Array.from(api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House', 'Other Supplier'], url)),
+    ['Pak Medicine House']
+  );
+});
+
+test('matches S.K.R Medicos from its Tehseen URL slug', () => {
+  const api = makeContext(null).BillMateTehseenImport;
+  const url = 'https://tehseentraders.com/offer-upload/index.php?open=u-dcee47f26c576138-skrmedicos-cash-22';
+  assert.deepEqual(Array.from(api.matchSuppliersFromLink(['S.K.R Medicos', 'Pak Medicine House'], url)), ['S.K.R Medicos']);
+});
