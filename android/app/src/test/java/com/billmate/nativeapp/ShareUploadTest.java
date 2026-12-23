@@ -15,13 +15,13 @@ public class ShareUploadTest {
     }
 
     @Test public void originIsExactAndHttpsOnly() {
-        assertTrue(ShareUpload.isTrusted("https://billmate-med.vercel.app/make_html"));
-        assertTrue(ShareUpload.isTrusted("https://billmate-med.vercel.app:443/"));
-        assertFalse(ShareUpload.isTrusted("https://billmate-med.vercel.app.evil.example/"));
-        assertFalse(ShareUpload.isTrusted("https://billmate-med.vercel.app@evil.example/"));
-        assertFalse(ShareUpload.isTrusted("https://user@billmate-med.vercel.app/"));
-        assertFalse(ShareUpload.isTrusted("http://billmate-med.vercel.app/"));
-        assertFalse(ShareUpload.isTrusted("https://billmate-med.vercel.app:444/"));
+        assertTrue(ShareUpload.isTrusted(ShareUpload.ORIGIN + "/make_html"));
+        assertTrue(ShareUpload.isTrusted(ShareUpload.ORIGIN.replace("https://", "https://") + ":443/"));
+        assertFalse(ShareUpload.isTrusted(ShareUpload.ORIGIN + ".evil.example/"));
+        assertFalse(ShareUpload.isTrusted("https://" + ShareUpload.ORIGIN.substring("https://".length()) + "@evil.example/"));
+        assertFalse(ShareUpload.isTrusted("https://user@" + ShareUpload.ORIGIN.substring("https://".length()) + "/"));
+        assertFalse(ShareUpload.isTrusted(ShareUpload.ORIGIN.replace("https://", "http://") + "/"));
+        assertFalse(ShareUpload.isTrusted(ShareUpload.ORIGIN + ":444/"));
         assertFalse(ShareUpload.isTrusted("file:///private/data"));
         assertFalse(ShareUpload.isTrusted(null));
     }
