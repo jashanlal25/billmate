@@ -59,7 +59,7 @@
 
   function matchSuppliersFromLink(supplierNames, raw) {
     const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase()
-      .replace(/&amp;/g, '&').replace(/[^\\p{L}\\p{N}]+/gu, '');
+      .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, '');
     try {
       const openToken = new URL(raw).searchParams.get('open') || '';
       return [...new Set(supplierNames.filter(name => {
