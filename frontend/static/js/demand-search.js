@@ -607,10 +607,11 @@
   (async()=>{
     try{
       await ShareStore.pruneStale();
-      const file=await ShareStore.takePendingSharedFile();
+      // Only adopt a pending share on the explicit Search Demand handoff.
+      // Ordinary visits must not consume a file left pending by an older share.
+      const explicitSharedLaunch=new URLSearchParams(location.search).get('shared')==='1';
+      const file=explicitSharedLaunch?await ShareStore.takePendingSharedFile():null;
       if(file){
-        // The shared file belongs to this page now. Leaving for Items must
-        // not send the user straight back here with the same pending file.
         await ShareStore.clearPendingSharedFile();
         if(!currentFile)await load(file);
       }else{
