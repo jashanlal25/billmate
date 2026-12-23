@@ -967,14 +967,47 @@ async function identifyOfferSupplier(){
   btn.disabled = true; btn.textContent = 'Identifying…';
   hint.textContent = 'Checking the offer page for its actual supplier name…';
   try{
-    const body = new FormData(); body.append('offer_url', url);
-    const response = await fetch('/api/items/import/detect-vendor', {method:'POST', body});
-    const data = await response.json();
+    let matched = '';
+    let message = '';
+    if(window.BillMateTehseenImport?.isTehseenUrl(url)){
+      // Tehseen is readable through the Android WebView capture bridge. Do
+      // not send this URL to Vercel: its server-side request cannot reproduce
+      // the authenticated/rendered offer page that Preview Import reads.
+      hint.textContent = 'Reading the Tehseen page on this device…';
+      const captured = await window.BillMateTehseenImport.capture(url);
+      const doc = new DOMParser().parseFromString(captured.html, 'text/html');
+      const selectors = [
+        '[itemprop="legalName"]', '.shopname', 'h1.shopname', 'h2.shopname',
+        '.company-name', '.business-name', '#shopName', '[data-business-name]',
+        'meta[property="og:site_name"]', 'meta[name="application-name"]'
+      ];
+      const candidates = [];
+      for(const selector of selectors){
+        doc.querySelectorAll(selector).forEach(node => {
+          const value = (node.getAttribute('content') || node.getAttribute('data-business-name') || node.textContent || '').trim();
+          if(value) candidates.push(value);
+        });
+      }
+      const normalize = value => value.normalize('NFKC').toLocaleLowerCase()
+        .replace(/&amp;/g, '&').replace(/[^\\p{L}\\p{N}]+/gu, '');
+      const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
+      const exactMatches = [...new Set(candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean))];
+      if(exactMatches.length === 1) matched = exactMatches[0];
+      else if(exactMatches.length > 1) message = 'More than one supplier name was found. Please select the correct supplier manually.';
+      else message = 'Tehseen page was read, but its business name did not exactly match a saved supplier. Please select it manually.';
+    }else{
+      const body = new FormData(); body.append('offer_url', url);
+      const response = await fetch('/api/items/import/detect-vendor', {method:'POST', body});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || 'Could not identify supplier.');
+      matched = data.matched || '';
+      message = data.message || '';
+    }
     if(seq !== _offerDetectSeq || document.getElementById('importOfferUrl').value.trim() !== url) return;
-    if(data.matched && input.dataset.manualEdit !== '1') input.value = data.matched;
-    hint.textContent = data.message || 'Select the supplier manually if needed.';
+    if(matched && input.dataset.manualEdit !== '1') input.value = matched;
+    hint.textContent = matched ? (message || 'Supplier identified. Check the name before importing.') : (message || 'Select the supplier manually if needed.');
   }catch(e){
-    if(seq === _offerDetectSeq) hint.textContent = 'Could not identify automatically. Please select the supplier manually.';
+    if(seq === _offerDetectSeq) hint.textContent = e.message || 'Could not identify automatically. Please select the supplier manually.';
   }finally{
     if(seq === _offerDetectSeq){ btn.disabled = false; btn.textContent = 'Identify Supplier'; }
   }
