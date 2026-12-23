@@ -4,7 +4,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class BillingKeyboardScopeTest {
-    private static final String ORIGIN = "https://billmate-med.vercel.app";
+    private static final String ORIGIN = ShareUpload.ORIGIN;
 
     @Test public void acceptsOnlyLiveBillingWithWindowFocus() {
         assertTrue(BillingKeyboardScope.canShow(ORIGIN + "/billing", true, true));
