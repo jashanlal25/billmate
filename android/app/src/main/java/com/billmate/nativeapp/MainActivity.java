@@ -140,7 +140,7 @@ public final class MainActivity extends FragmentActivity {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
                 "window.__BILLMATE_NATIVE__=true;window.__BILLMATE_IMAGE_SHARE__=true;Object.defineProperty(navigator,'standalone',{get:()=>true});",
-                Collections.singleton(ShareUpload.ORIGIN));
+                ShareUpload.TRUSTED_ORIGINS);
         } else {
             new AlertDialog.Builder(this).setTitle("Update Android System WebView")
                 .setMessage("Update Android System WebView in the Play Store to enable shared-file processing in this app.")
@@ -148,27 +148,27 @@ public final class MainActivity extends FragmentActivity {
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "BillMateNativeKeyboard",
-                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                ShareUpload.TRUSTED_ORIGINS, (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || !"show".equals(message.getData())) return;
                     showBillingKeyboard();
                 });
             WebViewCompat.addWebMessageListener(web, "BillMateNativeContacts",
-                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                ShareUpload.TRUSTED_ORIGINS, (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString())) return;
                     if ("pick".equals(message.getData())) requestContactPicker();
                 });
             WebViewCompat.addWebMessageListener(web, "BillMateNativeAuth",
-                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                ShareUpload.TRUSTED_ORIGINS, (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     biometricVault.receive(message.getData(), reply);
                 });
             WebViewCompat.addWebMessageListener(web, "BillMateNativeShare",
-                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                ShareUpload.TRUSTED_ORIGINS, (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     receiveGeneratedFile(message.getData());
                 });
             WebViewCompat.addWebMessageListener(web, "BillMateNativeTehseen",
-                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                ShareUpload.TRUSTED_ORIGINS, (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     try {
                         JSONObject request = new JSONObject(message.getData());
