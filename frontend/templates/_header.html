@@ -70,7 +70,11 @@ function compareVersions(a, b) {
   return 0;
 }
 function addBillMateUpdateNotice(version, remaining, bridge) {
+  try {
+    if (sessionStorage.getItem('billmate-update-notice-seen') === '1') return;
+  } catch (_) {}
   if (!document.body || document.getElementById('billmateAppUpdateNotice')) return;
+  try { sessionStorage.setItem('billmate-update-notice-seen', '1'); } catch (_) {}
   const notice = document.createElement('button');
   notice.id = 'billmateAppUpdateNotice';
   notice.type = 'button';
@@ -90,6 +94,7 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
     startX = startY = null;
     if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       dismissedBySwipe = true;
+      try { sessionStorage.setItem('billmate-update-notice-seen', '1'); } catch (_) {}
       notice.remove();
     }
   });
@@ -118,7 +123,7 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
     let remaining = 30000;
     try {
       let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
-      if (!openedAt || Date.now() - openedAt > 30000) {
+      if (!openedAt) {
         openedAt = Date.now();
         sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
       }
