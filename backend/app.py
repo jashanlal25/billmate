@@ -2798,6 +2798,50 @@ def import_inventory_chunk():
     return import_items(assembled_file=file, completed_upload=upload)
 
 
+@app.route('/api/items/import/detect-vendor', methods=['POST'])
+def detect_supplier_offer_vendor():
+    if session.get('is_guest'):
+        return jsonify({'error': 'Guests cannot import items.'}), 403
+    uid = session.get('user_id')
+    if not uid:
+        return jsonify({'error': 'Login required'}), 401
+    url = request.form.get('offer_url', '').strip()
+    try:
+        soup, _rows = _fetch_supplier_offer(url)
+    except ValueError as error:
+        return jsonify({'error': str(error)}), 400
+    candidates = []
+    for selector in ('h1.shopname', 'h2.shopname', '.invoice-box tr.top h2',
+                     '[itemprop="legalName"]', '.company-name', '.business-name', '#shopName'):
+        node = soup.select_one(selector)
+        value = re.sub(r'\s+', ' ', node.get_text(' ', strip=True)).strip() if node else ''
+        if value and value.casefold() not in {'anas system', 'anas', 'tehseen traders',
+                                               'tehseen', 'offer upload', 'supplier offer', 'online offer'}:
+            candidates.append(value[:100])
+    if not candidates:
+        for script in soup.find_all('script'):
+            source = script.string or script.get_text()
+            match = re.search(r'\bOFFLINE_META\s*=\s*\{[^}]*?shopTitle\s*:\s*(["\'])(.*?)\1', source, re.S)
+            if match:
+                value = re.sub(r'\s+', ' ', match.group(2)).strip()
+                if value and value.casefold() not in {'anas system', 'tehseen traders'}:
+                    candidates.append(value[:100])
+                    break
+    unique = list(dict.fromkeys(candidates))
+    if len(unique) != 1:
+        return jsonify({'detected': '', 'matched': '',
+                        'message': 'Could not confidently identify the supplier. Please select it manually.'})
+    detected = unique[0]
+    normalize = lambda value: re.sub(r'[^\w]', '', value.casefold(), flags=re.UNICODE)
+    matches = [s for s in Supplier.query.filter_by(user_id=uid, is_active=True).all()
+               if s.name.strip().casefold() != 'stock' and normalize(s.name) == normalize(detected)]
+    if len(matches) != 1:
+        return jsonify({'detected': detected, 'matched': '',
+                        'message': 'Offer identifies ' + detected + ', but it does not exactly match one saved supplier. Please choose manually.'})
+    return jsonify({'detected': detected, 'matched': matches[0].name,
+                    'message': 'Supplier identified. You can now preview the import.'})
+
+
 @app.route('/api/items/import', methods=['POST'])
 def import_items(assembled_file=None, completed_upload=None):
     if session.get('is_guest'):
