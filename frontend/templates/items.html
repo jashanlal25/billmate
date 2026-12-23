@@ -911,7 +911,17 @@ function _setImportVendor(name, visible, hint = 'Use the same supplier name each
 
 function openImportModal(){
   _importFile = null;
+  // Reset all offer-link detection UI when opening a fresh import session.
+  // The modal DOM is reused, so the Identify button can otherwise remain
+  // visible from the previous link after the modal was closed.
+  ++_offerDetectSeq;
   if(!IS_GUEST) document.getElementById('importOfferUrl').value = '';
+  const identifyBtn = document.getElementById('identifyVendorBtn');
+  if(identifyBtn){
+    identifyBtn.style.display = 'none';
+    identifyBtn.disabled = false;
+    identifyBtn.textContent = 'Identify Supplier';
+  }
   document.getElementById('importFileName').textContent = '';
   document.getElementById('importResult').style.display = 'none';
   document.getElementById('importFileInput').value = '';
