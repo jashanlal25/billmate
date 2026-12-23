@@ -8,6 +8,16 @@ import java.util.*;
 /** Native multipart transport; never goes through Chrome or a service worker. */
 final class ShareUpload {
     static final String ORIGIN = "https://billmate-git-feature-auto-detect-li-ecc655-jashan-lals-projects.vercel.app";
+    // Vercel may redirect the preview alias to its immutable deployment hostname.
+    // Trust only these two exact preview hosts; production remains excluded.
+    static final Set<String> TRUSTED_HOSTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "billmate-git-feature-auto-detect-li-ecc655-jashan-lals-projects.vercel.app",
+        "billmate-2plsm6yrq-jashan-lals-projects.vercel.app"
+    )));
+    static final Set<String> TRUSTED_ORIGINS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        ORIGIN,
+        "https://billmate-2plsm6yrq-jashan-lals-projects.vercel.app"
+    )));
     static final int MAX_FILE_BYTES = 15 * 1024 * 1024; // Leave room in the server's 16 MiB request limit.
     static final int MAX_RESPONSE_BYTES = 24 * 1024 * 1024;
 
@@ -19,7 +29,7 @@ final class ShareUpload {
         try {
             URI uri = new URI(value);
             return "https".equalsIgnoreCase(uri.getScheme())
-                && "billmate-git-feature-auto-detect-li-ecc655-jashan-lals-projects.vercel.app".equalsIgnoreCase(uri.getHost())
+                && TRUSTED_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT))
                 && (uri.getPort() == -1 || uri.getPort() == 443)
                 && uri.getRawUserInfo() == null;
         } catch (Exception e) { return false; }
