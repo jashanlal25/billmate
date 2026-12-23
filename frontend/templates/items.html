@@ -1000,7 +1000,13 @@ async function identifyOfferSupplier(){
         supplierFromLink = supplierNames.filter(name => {
           const key = normalize(name);
           if(!key) return false;
-          return openToken.split('-').some(segment => normalize(segment) === key);
+          return openToken.split('-').some(segment => {
+            const slug = normalize(segment);
+            if(slug === key) return true;
+            // Some Tehseen links append a numeric/list identifier directly
+            // to the supplier slug, e.g. pakmedicinehouse000001c1.
+            return slug.startsWith(key) && /^\\d/.test(slug.slice(key.length));
+          });
         });
       } catch(e) {}
       const exactMatches = [...new Set([
