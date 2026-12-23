@@ -335,7 +335,7 @@ input[type=number]{-moz-appearance:textfield}
     <div class="form-group" style="margin-top:14px">
       <label for="importOfferUrl">Or paste a vendor offer link</label>
       <input type="url" id="importOfferUrl" placeholder="Provide link here" autocomplete="off" oninput="prepareOfferLink()">
-      <button type="button" id="identifyVendorBtn" class="btn btn-secondary" style="margin-top:8px" onclick="identifyOfferSupplier()">Identify Supplier</button>
+      <button type="button" id="identifyVendorBtn" class="btn btn-secondary" style="display:none;margin-top:8px" onclick="identifyOfferSupplier()">Identify Supplier</button>
     </div>
     {% endif %}
     <div class="form-group" id="importVendorRow" style="display:none;margin-top:14px">
@@ -993,6 +993,7 @@ function prepareOfferLink(){
   const btn = document.getElementById('importBtn');
   btn.disabled = false; btn.style.opacity = '1'; btn.textContent = 'Preview Import';
   const identify = document.getElementById('identifyVendorBtn');
+  identify.style.display = url ? 'inline-block' : 'none';
   identify.disabled = false; identify.textContent = 'Identify Supplier';
 }
 
