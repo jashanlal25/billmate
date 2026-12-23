@@ -1002,23 +1002,9 @@ async function identifyOfferSupplier(){
         .replace(/&amp;/g, '&').replace(/[^\p{L}\p{N}]+/gu, '');
       const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
       // Tehseen offer links encode the supplier slug in the "open" token.
-      // Example: ...?open=u-<token>-skrmedicos-cash-22 identifies S.K.R Medicos.
-      // Match the complete normalized slug segment, not an arbitrary substring.
-      let supplierFromLink = [];
-      try {
-        const openToken = new URL(url).searchParams.get('open') || '';
-        supplierFromLink = supplierNames.filter(name => {
-          const key = normalize(name);
-          if(!key) return false;
-          return openToken.split('-').some(segment => {
-            const slug = normalize(segment);
-            if(slug === key) return true;
-            // Some Tehseen links append a numeric/list identifier directly
-            // to the supplier slug, e.g. pakmedicinehouse000001c1.
-            return slug.startsWith(key) && /^\\d/.test(slug.slice(key.length));
-          });
-        });
-      } catch(e) {}
+      // Match saved suppliers against complete slug segments, including
+      // Tehseen's appended numeric/list identifiers.
+      const supplierFromLink = window.BillMateTehseenImport?.matchSuppliersFromLink(supplierNames, url) || [];
       const exactMatches = [...new Set([
         ...candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean),
         ...supplierFromLink
