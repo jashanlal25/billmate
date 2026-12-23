@@ -1390,16 +1390,11 @@ directInventoryShares.addEventListener('change', () => {
 });
 
 // ── WhatsApp shared-file adoption (Web Share Target) ─────────────────────────
-// Only the INSTALLED standalone PWA automatically adopts a pending shared
-// file. Normal browser mode never restores it and keeps behaving exactly as
-// before; the pending record stays untouched for a later PWA session.
-function isNativeOrSharedLaunch(){
-  // Native Android WebView identifies itself with the query used by the
-  // native share handoff. Keep ?shared=1 as the explicit adoption signal.
-  return new URLSearchParams(location.search).get('shared') === '1' ||
-         /; wv\)/i.test(navigator.userAgent) ||
-         window.matchMedia('(display-mode: standalone)').matches ||
-         window.navigator.standalone === true;
+// Adopt a pending file only on the explicit share-target handoff URL.
+// Merely opening BillMate (including its Android WebView/PWA) must never
+// resurrect an unfinished attachment from an earlier share.
+function isExplicitSharedLaunch(){
+  return new URLSearchParams(location.search).get('shared') === '1';
 }
 async function _adoptPendingSharedFile(){
   const _t0 = performance.now();
