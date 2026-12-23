@@ -989,7 +989,7 @@ async function identifyOfferSupplier(){
         });
       }
       const normalize = value => value.normalize('NFKC').toLocaleLowerCase()
-        .replace(/&amp;/g, '&').replace(/[^\\p{L}\\p{N}]+/gu, '');
+        .replace(/&amp;/g, '&').replace(/[^\p{L}\p{N}]+/gu, '');
       const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
       const exactMatches = [...new Set(candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean))];
       if(exactMatches.length === 1) matched = exactMatches[0];
