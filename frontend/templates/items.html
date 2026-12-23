@@ -1400,7 +1400,7 @@ async function _adoptPendingSharedFile(){
   const _t0 = performance.now();
   const _dbg = (label) => console.debug('[billmate-share-timing] items ' + label,
     Math.round(performance.now() - _t0) + 'ms');
-  _dbg('js-start native/shared=' + isNativeOrSharedLaunch());
+  _dbg('js-start explicit-shared=' + isExplicitSharedLaunch());
   if(!isNativeOrSharedLaunch()) return;
   try{
     _dbg('indexeddb-read-start');
