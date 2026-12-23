@@ -954,20 +954,45 @@ function importFileChosen(input){
 // Central entry point for giving the import modal a file — used by manual
 // file selection, drag & drop, AND WhatsApp-shared files (Web Share Target),
 // so vendor inference and validation behave identically for all three.
+let _offerDetectSeq = 0;
+async function identifyOfferSupplier(){
+  const url = document.getElementById('importOfferUrl').value.trim();
+  if(!url){ _showImportResult(false, 'Paste an offer link first.'); return; }
+  const btn = document.getElementById('identifyVendorBtn');
+  const input = document.getElementById('importVendor');
+  const hint = document.getElementById('importVendorHint');
+  const seq = ++_offerDetectSeq;
+  input.dataset.manualEdit = '0';
+  btn.disabled = true; btn.textContent = 'Identifying…';
+  hint.textContent = 'Checking the offer page for its actual supplier name…';
+  try{
+    const body = new FormData(); body.append('offer_url', url);
+    const response = await fetch('/api/items/import/detect-vendor', {method:'POST', body});
+    const data = await response.json();
+    if(seq !== _offerDetectSeq || document.getElementById('importOfferUrl').value.trim() !== url) return;
+    if(data.matched && input.dataset.manualEdit !== '1') input.value = data.matched;
+    hint.textContent = data.message || 'Select the supplier manually if needed.';
+  }catch(e){
+    if(seq === _offerDetectSeq) hint.textContent = 'Could not identify automatically. Please select the supplier manually.';
+  }finally{
+    if(seq === _offerDetectSeq){ btn.disabled = false; btn.textContent = 'Identify Supplier'; }
+  }
+}
 function prepareOfferLink(){
   const url = document.getElementById('importOfferUrl').value.trim();
+  ++_offerDetectSeq;
   if(!url){ prepareImportFile(null); return; }
   _importFile = null;
   document.getElementById('importFileInput').value = '';
   document.getElementById('importFileName').textContent = '';
   document.getElementById('importModal').classList.remove('has-file');
   document.getElementById('importVendorRow').style.display = 'block';
-  document.getElementById('importVendorHint').textContent = 'Choose a supplier already saved in Billmate.';
+  document.getElementById('importVendorHint').textContent = 'Tap Identify Supplier to read the business name from this offer link.';
   document.getElementById('importResult').style.display = 'none';
   const btn = document.getElementById('importBtn');
-  btn.disabled = false;
-  btn.style.opacity = '1';
-  btn.textContent = 'Preview Import';
+  btn.disabled = false; btn.style.opacity = '1'; btn.textContent = 'Preview Import';
+  const identify = document.getElementById('identifyVendorBtn');
+  identify.disabled = false; identify.textContent = 'Identify Supplier';
 }
 
 async function prepareImportFile(file){
