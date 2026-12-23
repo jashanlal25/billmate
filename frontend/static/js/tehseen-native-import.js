@@ -69,7 +69,7 @@
           const slug = normalize(segment);
           if (slug === key) return true;
           const suffix = slug.slice(key.length);
-          return slug.startsWith(key) && /^\\d/.test(suffix);
+          return slug.startsWith(key) && suffix.length > 0 && suffix[0] >= '0' && suffix[0] <= '9';
         });
       }))];
     } catch (_) { return []; }
