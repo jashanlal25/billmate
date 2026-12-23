@@ -991,7 +991,24 @@ async function identifyOfferSupplier(){
       const normalize = value => value.normalize('NFKC').toLocaleLowerCase()
         .replace(/&amp;/g, '&').replace(/[^\p{L}\p{N}]+/gu, '');
       const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
-      const exactMatches = [...new Set(candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean))];
+      // Tehseen offer links encode the supplier slug in the "open" token.
+      // Example: ...?open=u-<token>-skrmedicos-cash-22 identifies S.K.R Medicos.
+      // Match the complete normalized slug segment, not an arbitrary substring.
+      let supplierFromLink = [];
+      try {
+        const openToken = new URL(url).searchParams.get('open') || '';
+        supplierFromLink = supplierNames.filter(name => {
+          const key = normalize(name);
+          if(!key) return false;
+          const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\      const namesByKey = new Map(supplierNames.map(name => [normalize(name), name]));
+      const exactMatches = [...new Set(candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean))];');
+          return new RegExp('(?:^|-)'+escaped+'(?:-|$)', 'i').test(openToken);
+        });
+      } catch(e) {}
+      const exactMatches = [...new Set([
+        ...candidates.map(value => namesByKey.get(normalize(value))).filter(Boolean),
+        ...supplierFromLink
+      ])];
       if(exactMatches.length === 1) matched = exactMatches[0];
       else if(exactMatches.length > 1) message = 'More than one supplier name was found. Please select the correct supplier manually.';
       else message = 'Tehseen page was read, but its business name did not exactly match a saved supplier. Please select it manually.';
