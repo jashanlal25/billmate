@@ -48,7 +48,7 @@ window.BillMateUpdateNoticeInit = function(installedVersion, installedCode, rema
   window.__BILLMATE_UPDATE_NOTICE_CHECKED__ = true;
   const bridge = window.BillMateNativeShare;
   if (!bridge || typeof bridge.postMessage !== 'function') return;
-  const remaining = Math.max(0, Number(remainingMs) || 0);
+  const remaining = Math.min(30000, Math.max(0, Number(remainingMs) || 0));
   if (!remaining || document.getElementById('billmateAppUpdateNotice')) return;
   fetch('/api/android/latest', {cache:'no-store'}).then(r => {
     if (!r.ok) throw new Error('Update check failed');
@@ -77,7 +77,30 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
   notice.textContent = '⬆ New update available · v' + String(version || '');
   notice.setAttribute('aria-label', 'BillMate update available. Tap to update the app.');
   notice.style.cssText = 'position:fixed;top:112px;left:50%;transform:translateX(-50%);z-index:10020;max-width:calc(100vw - 24px);padding:8px 16px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font:700 13px/1.25 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 16px #0005;cursor:pointer';
-  notice.addEventListener('click', () => bridge.postMessage(JSON.stringify({action:'check_update'})));
+  let startX = null, startY = null, dismissedBySwipe = false;
+  notice.addEventListener('pointerdown', event => {
+    startX = event.clientX;
+    startY = event.clientY;
+    dismissedBySwipe = false;
+  });
+  notice.addEventListener('pointerup', event => {
+    if (startX === null || startY === null) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    startX = startY = null;
+    if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      dismissedBySwipe = true;
+      notice.remove();
+    }
+  });
+  notice.addEventListener('click', event => {
+    if (dismissedBySwipe) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    bridge.postMessage(JSON.stringify({action:'check_update'}));
+  });
   document.body.appendChild(notice);
   window.setTimeout(() => notice.remove(), remaining);
 }
@@ -92,14 +115,14 @@ function addBillMateUpdateNotice(version, remaining, bridge) {
   if (!match || compareVersions(match[1], '1.18') >= 0) return;
   window.setTimeout(() => {
     if (window.__BILLMATE_UPDATE_NOTICE_CHECKED__ || document.getElementById('billmateAppUpdateNotice')) return;
-    let remaining = 120000;
+    let remaining = 30000;
     try {
       let openedAt = Number(sessionStorage.getItem('billmate-native-opened-at') || 0);
-      if (!openedAt || Date.now() - openedAt > 120000) {
+      if (!openedAt || Date.now() - openedAt > 30000) {
         openedAt = Date.now();
         sessionStorage.setItem('billmate-native-opened-at', String(openedAt));
       }
-      remaining = Math.max(0, 120000 - (Date.now() - openedAt));
+      remaining = Math.max(0, 30000 - (Date.now() - openedAt));
     } catch (_) {}
     if (!remaining) return;
     fetch('/api/android/latest', {cache:'no-store'}).then(r => {
