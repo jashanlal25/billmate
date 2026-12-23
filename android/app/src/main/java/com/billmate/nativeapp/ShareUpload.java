@@ -7,10 +7,10 @@ import java.util.*;
 
 /** Native multipart transport; never goes through Chrome or a service worker. */
 final class ShareUpload {
-    static final String ORIGIN = "https://billmate-7y0eg8gm3-jashan-lals-projects.vercel.app";
+    static final String ORIGIN = "https://billmate-mtre2bwbm-jashan-lals-projects.vercel.app";
     // Pin Test BillMate to the latest verified test deployment. Production is excluded.
     static final Set<String> TRUSTED_HOSTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-        "billmate-7y0eg8gm3-jashan-lals-projects.vercel.app"
+        "billmate-mtre2bwbm-jashan-lals-projects.vercel.app"
     )));
     static final Set<String> TRUSTED_ORIGINS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         ORIGIN
