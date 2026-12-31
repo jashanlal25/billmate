@@ -952,21 +952,32 @@ function toast(msg,err=false){
 }
 function _checkLocked(d){if(d&&d.locked){document.getElementById('_lockedOverlay').style.display='flex';return true;}return false;}
 
-// Read the encrypted Android snapshot when a network request is unavailable.
+// Serialize native bridge requests: Android replies through one message channel.
+let _nativeOfflineQueue=Promise.resolve();
+function _nativeOfflineRequest(payload,timeoutMs=5000){
+  const bridge=window.BillMateNativeOffline;
+  if(!bridge||typeof bridge.postMessage!=='function')return Promise.resolve(null);
+  const run=()=>new Promise(resolve=>{
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value);};
+    const timer=setTimeout(()=>finish(null),timeoutMs);
+    bridge.onmessage=event=>{
+      try{finish(JSON.parse(event.data||'{}'));}
+      catch(_){finish(null);}
+    };
+    try{bridge.postMessage(JSON.stringify(payload));}
+    catch(_){finish(null);}
+  });
+  const result=_nativeOfflineQueue.then(run,run);
+  _nativeOfflineQueue=result.then(()=>undefined,()=>undefined);
+  return result;
+}
 let _nativeSnapshotPromise=null;
 async function _getNativeOfflineSnapshot(){
-  const bridge=window.BillMateNativeOffline;
-  if(!bridge||typeof bridge.postMessage!=='function')return null;
   if(_nativeSnapshotPromise)return _nativeSnapshotPromise;
-  _nativeSnapshotPromise=new Promise(resolve=>{
-    const timer=setTimeout(()=>resolve(null),5000);
-    bridge.onmessage=event=>{
-      clearTimeout(timer);
-      try{const result=JSON.parse(event.data||'{}');resolve(result.ok?result.snapshot:null);}
-      catch(_){resolve(null);}
-    };
-    bridge.postMessage(JSON.stringify({action:'get_snapshot'}));
-  }).finally(()=>{_nativeSnapshotPromise=null;});
+  _nativeSnapshotPromise=_nativeOfflineRequest({action:'get_snapshot'}).then(
+    result=>result&&result.ok?result.snapshot:null
+  ).finally(()=>{_nativeSnapshotPromise=null;});
   return _nativeSnapshotPromise;
 }
 let _offlineSnapshotCache=null;
@@ -1951,8 +1962,7 @@ async function _guestSave(isDraft){
 
 
 async function _queueOfflineNativeInvoice(payload){
-  const bridge=window.BillMateNativeOffline;
-  if(!bridge||typeof bridge.postMessage!=='function')throw new Error('Offline storage is unavailable in this app.');
+  if(!window.BillMateNativeOffline)throw new Error('Offline storage is unavailable in this app.');
   const invoice={
     ...payload,
     invoice_date:new Date().toISOString().split('T')[0],
@@ -1962,18 +1972,9 @@ async function _queueOfflineNativeInvoice(payload){
     tax_amount:lines.reduce((sum,line)=>sum+Number(line.qty||0)*Number(line.tax||0),0)
   };
   invoice.total=Math.max(0,invoice.subtotal+invoice.tax_amount-Number(invoice.discount_amount||0));
-  return await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('Offline save timed out. Please retry.')),10000);
-    bridge.onmessage=(event)=>{
-      clearTimeout(timer);
-      try{
-        const result=JSON.parse(event.data||'{}');
-        if(!result.ok)reject(new Error(result.error||'Could not save offline invoice.'));
-        else resolve(result.invoice);
-      }catch(error){reject(error);}
-    };
-    bridge.postMessage(JSON.stringify({action:'queue_invoice',invoice}));
-  });
+  const result=await _nativeOfflineRequest({action:'queue_invoice',invoice},10000);
+  if(!result||!result.ok)throw new Error(result&&result.error||'Could not save offline invoice.');
+  return result.invoice;
 }
 
 async function saveInvoice(){
