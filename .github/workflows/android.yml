@@ -39,7 +39,7 @@ jobs:
             android/app/build/reports/tests/
             android/app/build/reports/lint-results-debug.html
       - name: Restore permanent APK signing key
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/build/billmate-native-apk'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/build/billmate-native-apk' || github.ref == 'refs/heads/trial/offline-sync-preview')
         env:
           KEYSTORE_BASE64: ${{ secrets.BILLMATE_ANDROID_KEYSTORE_BASE64 }}
           BILLMATE_KEYSTORE_PASSWORD: ${{ secrets.BILLMATE_ANDROID_KEYSTORE_PASSWORD }}
