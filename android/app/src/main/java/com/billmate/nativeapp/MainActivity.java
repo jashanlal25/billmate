@@ -279,6 +279,7 @@ public final class MainActivity extends FragmentActivity {
                 if (ShareUpload.isTrusted(url)) {
                     CookieManager.getInstance().flush();
                     maybeRefreshOfflineSnapshot();
+                    maybeSyncOfflineOutbox();
                     long remaining = Math.max(0L, 120000L - (android.os.SystemClock.elapsedRealtime() - appOpenedAtElapsedMs));
                     String noticeInit = "if(window.BillMateUpdateNoticeInit)window.BillMateUpdateNoticeInit("
                         + org.json.JSONObject.quote(BuildConfig.VERSION_NAME) + "," + BuildConfig.VERSION_CODE + "," + remaining + ");";
