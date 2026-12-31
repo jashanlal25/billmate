@@ -224,6 +224,34 @@ public final class OfflineStore extends SQLiteOpenHelper {
             new String[]{operationId});
     }
 
+
+    /** Stop automatic retries for a server-declared conflict; retain the queued payload. */
+    public synchronized void markConflict(String operationId, String detail) {
+        ContentValues values = new ContentValues();
+        values.put("state", "conflict");
+        values.put("last_error", detail == null ? "Sync conflict needs review" : detail);
+        getWritableDatabase().update("outbox", values, "operation_id=?",
+            new String[]{operationId});
+        try (Cursor cursor = getReadableDatabase().query("records",
+                new String[]{"payload"}, "entity_type=? AND local_id=?",
+                new String[]{"offline_invoices", operationId}, null, null, null)) {
+            if (cursor.moveToFirst()) {
+                try {
+                    JSONObject invoice = new JSONObject(OfflineCrypto.decrypt(cursor.getString(0)));
+                    invoice.put("sync_status", "conflict");
+                    invoice.put("sync_error", detail == null ? "Sync conflict needs review" : detail);
+                    ContentValues record = new ContentValues();
+                    record.put("payload", OfflineCrypto.encrypt(invoice.toString()));
+                    record.put("updated_at", System.currentTimeMillis());
+                    getWritableDatabase().update("records", record,
+                        "entity_type=? AND local_id=?", new String[]{"offline_invoices", operationId});
+                } catch (JSONException error) {
+                    throw new IllegalStateException("Could not save offline sync conflict", error);
+                }
+            }
+        }
+    }
+
     public synchronized void markRetry(String operationId, String error) {
         ContentValues values = new ContentValues();
         values.put("state", "retry");
