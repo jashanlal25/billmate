@@ -470,9 +470,14 @@ public final class MainActivity extends FragmentActivity {
                             } else {
                                 offlineStore.markRetry(operationId, "Server did not confirm operation");
                             }
+                        } else if (code == HttpURLConnection.HTTP_CONFLICT) {
+                            // A 409 is a durable conflict, not a transient network failure.
+                            // Keep the encrypted payload but stop retrying it automatically.
+                            offlineStore.markConflict(operationId,
+                                responseText.isEmpty() ? "Server reported an offline invoice conflict"
+                                    : responseText.substring(0, Math.min(500, responseText.length())));
+                            offlineStore.putMetadata("last_sync_conflict", responseText);
                         } else {
-                            // A 409 may be a real invoice-number conflict. Keep the outbox
-                            // item intact for user-visible resolution instead of dropping it.
                             offlineStore.markRetry(operationId,
                                 "Server sync returned HTTP " + code + (responseText.isEmpty() ? "" : ": " + responseText.substring(0, Math.min(300, responseText.length()))));
                         }
