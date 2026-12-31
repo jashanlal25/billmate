@@ -9,6 +9,7 @@ if base_dir not in sys.path:
 from flask import Flask, render_template, request, jsonify, redirect, session, url_for, send_file, Response
 import base64
 import hashlib
+import math
 import io
 import json
 import re
