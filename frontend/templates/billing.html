@@ -365,6 +365,7 @@ function setTaxBreakdown(enabled){
           <input class="item-search" id="itemSearch" placeholder="Type medicine name to add..." oninput="searchItem(this.value)" onkeydown="itemSearchKey(event)" autocomplete="off">
           <div class="dropdown" id="itemDropdown"></div>
         </div>
+        <div id="offlineBillingNotice" hidden style="margin:-5px 0 9px;padding:7px 10px;border-radius:8px;background:rgba(245,158,11,.12);color:#d97706;font-size:.78em;font-weight:600"></div>
         <span class="item-action-btns" style="display:contents">
           <button id="bonusToggleBtn" onclick="toggleBonus()" title="Show/edit bonus text on cart rows" style="flex-shrink:0;display:flex;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid var(--border);border-radius:12px;background:var(--inp);color:var(--sub);cursor:pointer;font-size:.75em;font-weight:700;line-height:1;transition:background .18s,border-color .18s,color .18s,transform .1s;-webkit-tap-highlight-color:transparent;user-select:none" onpointerdown="this.style.transform='scale(.9)'" onpointerup="this.style.transform=''" onpointerleave="this.style.transform=''">B+</button>
           <button id="addOrderBtn" onclick="toggleAddOrder()" title="New items added at top" style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid #667eea;border-radius:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;cursor:pointer;font-size:1.1em;line-height:1;transition:background .18s,border-color .18s,color .18s,transform .1s;-webkit-tap-highlight-color:transparent;user-select:none" onpointerdown="this.style.transform='scale(.9)'" onpointerup="this.style.transform=''" onpointerleave="this.style.transform=''">⬆</button>
@@ -1256,10 +1257,23 @@ if(!_cacheGet()){
 // Item search
 let itemTimer, lastQuery='';
 let _nativeItemsCache=null;
+function _updateOfflineBillingNotice(){
+  const notice=document.getElementById('offlineBillingNotice');
+  if(!notice)return;
+  if(navigator.onLine!==false){notice.hidden=true;return;}
+  notice.hidden=false;
+  const count=Array.isArray(_nativeItemsCache)?_nativeItemsCache.length:0;
+  notice.textContent=count
+    ? 'Offline mode · '+count+' saved inventory items available. Stock is based on your last sync.'
+    : 'Offline mode · Loading saved inventory. Only previously synced items are available.';
+}
+window.addEventListener('online',_updateOfflineBillingNotice);
+window.addEventListener('offline',_updateOfflineBillingNotice);
 async function _getOfflineCatalog(){
   if(Array.isArray(_nativeItemsCache))return _nativeItemsCache;
   const snapshot=await _offlineSnapshot();
   _nativeItemsCache=snapshot&&Array.isArray(snapshot.items)?snapshot.items:[];
+  _updateOfflineBillingNotice();
   return _nativeItemsCache;
 }
 function _filterOfflineCatalog(q){
@@ -3804,6 +3818,7 @@ document.addEventListener('keydown', function(e){
   _focusCartField(e.key);
 });
 document.addEventListener('DOMContentLoaded',()=>{
+  _updateOfflineBillingNotice();
   const u=document.getElementById('nativeUpdateBtn');
   if(u && _isBillMateNative()) u.style.display='flex';
 });
