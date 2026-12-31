@@ -41,6 +41,8 @@ public final class MainActivity extends FragmentActivity {
     // The update notice is eligible only during the first two minutes of this app launch.
     private final long appOpenedAtElapsedMs = android.os.SystemClock.elapsedRealtime();
     private WebView web;
+    private OfflineStore offlineStore;
+    private String deviceId;
     private TextView status;
     private LinearLayout toolbar;
     private Button retry;
@@ -75,6 +77,9 @@ public final class MainActivity extends FragmentActivity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        offlineStore = new OfflineStore(this);
+        deviceId = DeviceIdentity.get(this);
+        offlineStore.putMetadata("device_id", deviceId);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(18, 34, 56));
