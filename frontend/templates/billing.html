@@ -1220,15 +1220,19 @@ function _cacheGet(){ try{ const v=localStorage.getItem(_CK); return v?JSON.pars
 function _cacheSet(d){ try{ localStorage.setItem(_CK,JSON.stringify(d)); }catch{} }
 function _applyOfflineStock(linesToApply){
   const cached=_cacheGet();
-  if(!Array.isArray(cached))return;
-  const byId=new Map(cached.map(item=>[String(item.id),item]));
-  for(const line of (linesToApply||[])){
-    if(!line.item_id)continue;
-    const item=byId.get(String(line.item_id));
-    if(!item)continue;
-    item.qty=Number(item.qty||0)-Number(line.qty||0);
-  }
-  _cacheSet(cached);
+  const adjust=items=>{
+    if(!Array.isArray(items))return;
+    const byId=new Map(items.map(item=>[String(item.id),item]));
+    for(const line of (linesToApply||[])){
+      if(!line.item_id)continue;
+      const item=byId.get(String(line.item_id));
+      if(!item)continue;
+      item.qty=Number(item.qty||0)-Number(line.qty||0);
+    }
+  };
+  adjust(cached);
+  adjust(_nativeItemsCache);
+  if(Array.isArray(cached))_cacheSet(cached);
 }
 function _cacheClear(){
   try{
@@ -1278,7 +1282,8 @@ function _stockFirst(items){
 }
 // Instant local filter over the cached catalog (no network).
 function _searchCache(q){
-  const all = _cacheGet() || _nativeItemsCache;
+  const browserCache=_cacheGet();
+  const all=Array.isArray(browserCache)&&browserCache.length?browserCache:_nativeItemsCache;
   if(!all || !all.length) return null;     // no cache yet → caller falls back to server
   const ql = q.toLowerCase();
   const hits = _stockFirst(all.filter(i => ((i.name||'')+' '+(i.code||'')).toLowerCase().includes(ql))).slice(0, 50);
