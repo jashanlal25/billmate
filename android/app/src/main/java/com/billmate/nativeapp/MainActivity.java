@@ -62,7 +62,7 @@ public final class MainActivity extends FragmentActivity {
         }
     }
     private boolean busy;
-    private boolean offlineBootstrapInFlight;
+    private volatile boolean offlineBootstrapInFlight;
     private long lastOfflineBootstrapAttempt;
     private BiometricVault biometricVault;
     private boolean activityResumed;
@@ -335,7 +335,12 @@ public final class MainActivity extends FragmentActivity {
                     if (snapshot.optInt("schema_version", 0) != 1) {
                         throw new IOException("Unsupported offline snapshot version");
                     }
-                    offlineStore.replaceSnapshot(snapshot);
+                    OfflineStore snapshotStore = new OfflineStore(getApplicationContext());
+                    try {
+                        snapshotStore.replaceSnapshot(snapshot);
+                    } finally {
+                        snapshotStore.close();
+                    }
                 }
             } catch (Exception ignored) {
                 // Keep the previous complete snapshot; a later online page load retries.
