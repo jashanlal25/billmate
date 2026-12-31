@@ -462,6 +462,7 @@ public final class MainActivity extends FragmentActivity {
                             JSONObject result = new JSONObject(responseText);
                             String state = result.optString("status", "");
                             if ("committed".equals(state) || "conflict".equals(state)) {
+                                offlineStore.recordSyncResult(operationId, result);
                                 if ("conflict".equals(state)) {
                                     offlineStore.putMetadata("last_sync_conflict", result.toString());
                                 }
