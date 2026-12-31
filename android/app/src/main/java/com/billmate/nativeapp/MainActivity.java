@@ -63,6 +63,7 @@ public final class MainActivity extends FragmentActivity {
     }
     private boolean busy;
     private volatile boolean offlineBootstrapInFlight;
+    private volatile boolean offlineOutboxSyncInFlight;
     private long lastOfflineBootstrapAttempt;
     private BiometricVault biometricVault;
     private boolean activityResumed;
@@ -72,7 +73,10 @@ public final class MainActivity extends FragmentActivity {
     private final Handler offlineSyncHandler = new Handler(Looper.getMainLooper());
     private final Runnable offlineSnapshotRefresh = new Runnable() {
         @Override public void run() {
-            if (activityResumed) maybeRefreshOfflineSnapshot();
+            if (activityResumed) {
+                maybeRefreshOfflineSnapshot();
+                maybeSyncOfflineOutbox();
+            }
             offlineSyncHandler.postDelayed(this, 300000L);
         }
     };
@@ -355,6 +359,104 @@ public final class MainActivity extends FragmentActivity {
             } finally {
                 if (connection != null) connection.disconnect();
                 offlineBootstrapInFlight = false;
+            }
+        });
+    }
+
+
+    /** Upload queued offline invoice operations. The server owns idempotency and conflict decisions. */
+    private void maybeSyncOfflineOutbox() {
+        if (offlineOutboxSyncInFlight || offlineStore == null || offlineStore.pendingCount() == 0) return;
+        String cookie = CookieManager.getInstance().getCookie(ShareUpload.ORIGIN);
+        if (cookie == null || cookie.trim().isEmpty()) return;
+        offlineOutboxSyncInFlight = true;
+        worker.execute(() -> {
+            try {
+                JSONArray pending = offlineStore.getPendingOperations(25);
+                for (int i = 0; i < pending.length(); i++) {
+                    JSONObject queued = pending.optJSONObject(i);
+                    if (queued == null) continue;
+                    String operationId = queued.optString("operation_id", "");
+                    HttpURLConnection connection = null;
+                    try {
+                        if (!"invoice".equals(queued.optString("entity_type"))
+                                || !"create".equals(queued.optString("action"))) {
+                            offlineStore.markRetry(operationId, "Unsupported offline operation type");
+                            continue;
+                        }
+                        long eventMillis = queued.optLong("event_at", 0L);
+                        if (eventMillis <= 0L) {
+                            offlineStore.markRetry(operationId, "Offline event timestamp is missing");
+                            continue;
+                        }
+                        JSONObject requestBody = new JSONObject();
+                        requestBody.put("operation_id", operationId);
+                        requestBody.put("device_id", deviceId);
+                        requestBody.put("device_sequence", queued.optLong("device_sequence"));
+                        requestBody.put("operation_type", "invoice.create");
+                        requestBody.put("event_at", new java.text.SimpleDateFormat(
+                            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US) {{
+                                setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                            }}.format(new java.util.Date(eventMillis)));
+                        requestBody.put("payload", queued.optJSONObject("payload"));
+
+                        URL url = new URL(ShareUpload.ORIGIN + "/api/mobile-sync/operations");
+                        connection = (HttpURLConnection) url.openConnection();
+                        connection.setRequestMethod("POST");
+                        connection.setConnectTimeout(12000);
+                        connection.setReadTimeout(30000);
+                        connection.setDoOutput(true);
+                        connection.setRequestProperty("Accept", "application/json");
+                        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        connection.setRequestProperty("Cookie", cookie);
+                        byte[] bytes = requestBody.toString().getBytes(StandardCharsets.UTF_8);
+                        try (OutputStream output = connection.getOutputStream()) {
+                            output.write(bytes);
+                        }
+                        int code = connection.getResponseCode();
+                        InputStream response = code >= 200 && code < 400
+                            ? connection.getInputStream() : connection.getErrorStream();
+                        String responseText = "";
+                        if (response != null) {
+                            try (InputStream input = response;
+                                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                                byte[] buffer = new byte[4096];
+                                int count;
+                                while ((count = input.read(buffer)) != -1) {
+                                    output.write(buffer, 0, count);
+                                    if (output.size() > 2 * 1024 * 1024) break;
+                                }
+                                responseText = output.toString("UTF-8");
+                            }
+                        }
+                        if (code == HttpURLConnection.HTTP_CREATED || code == HttpURLConnection.HTTP_OK) {
+                            JSONObject result = new JSONObject(responseText);
+                            String state = result.optString("status", "");
+                            if ("committed".equals(state) || "conflict".equals(state)) {
+                                if ("conflict".equals(state)) {
+                                    offlineStore.putMetadata("last_sync_conflict", result.toString());
+                                }
+                                offlineStore.markAcknowledged(operationId);
+                            } else {
+                                offlineStore.markRetry(operationId, "Server did not confirm operation");
+                            }
+                        } else {
+                            // A 409 may be a real invoice-number conflict. Keep the outbox
+                            // item intact for user-visible resolution instead of dropping it.
+                            offlineStore.markRetry(operationId,
+                                "Server sync returned HTTP " + code + (responseText.isEmpty() ? "" : ": " + responseText.substring(0, Math.min(300, responseText.length()))));
+                        }
+                    } catch (Exception error) {
+                        offlineStore.markRetry(operationId, "Sync will retry: " + error.getClass().getSimpleName());
+                        break;
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+                }
+            } catch (Exception ignored) {
+                // Pending rows remain durable and are retried on the next foreground cycle.
+            } finally {
+                offlineOutboxSyncInFlight = false;
             }
         });
     }
@@ -1268,6 +1370,7 @@ public final class MainActivity extends FragmentActivity {
         activityResumed = true;
         offlineSyncHandler.removeCallbacks(offlineSnapshotRefresh);
         maybeRefreshOfflineSnapshot();
+        maybeSyncOfflineOutbox();
         offlineSyncHandler.postDelayed(offlineSnapshotRefresh, 300000L);
         if (hasWindowFocus()) notifyBillingKeyboard("billmate:app-resume");
     }
