@@ -74,6 +74,56 @@ public final class OfflineStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Atomically replace the cached account snapshot while preserving the sync outbox. */
+    public synchronized void replaceSnapshot(JSONObject snapshot) throws JSONException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("records", null, null);
+            String[] collections = {"categories", "items", "customers", "suppliers",
+                "invoices", "purchases", "customer_payments", "supplier_payments"};
+            for (String type : collections) {
+                JSONArray rows = snapshot.optJSONArray(type);
+                if (rows == null) continue;
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null || row.isNull("id")) continue;
+                    String id = String.valueOf(row.get("id"));
+                    ContentValues values = new ContentValues();
+                    values.put("entity_type", type);
+                    values.put("local_id", id);
+                    values.put("server_id", id);
+                    values.put("payload", OfflineCrypto.encrypt(row.toString()));
+                    values.put("updated_at", System.currentTimeMillis());
+                    db.insertOrThrow("records", null, values);
+                }
+            }
+            JSONObject settings = snapshot.optJSONObject("settings");
+            if (settings != null) {
+                ContentValues values = new ContentValues();
+                values.put("entity_type", "settings");
+                values.put("local_id", "account");
+                values.put("server_id", "account");
+                values.put("payload", OfflineCrypto.encrypt(settings.toString()));
+                values.put("updated_at", System.currentTimeMillis());
+                db.insertOrThrow("records", null, values);
+            }
+            JSONObject numbering = snapshot.optJSONObject("numbering");
+            if (numbering != null) {
+                putMetadata("last_known_online_sequence",
+                    Integer.toString(numbering.optInt("last_known_online_sequence", 0)));
+                putMetadata("next_online_invoice_number",
+                    numbering.optString("next_online_invoice_number", ""));
+            }
+            putMetadata("account_id", snapshot.optString("account_id", ""));
+            putMetadata("server_time", snapshot.optString("server_time", ""));
+            putMetadata("snapshot_saved_at", Long.toString(System.currentTimeMillis()));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     public synchronized void putRecord(String type, String localId, String serverId,
                                        JSONObject payload, long updatedAt) throws JSONException {
         ContentValues values = new ContentValues();
