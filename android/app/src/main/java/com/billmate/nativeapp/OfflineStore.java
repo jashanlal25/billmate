@@ -193,6 +193,32 @@ public final class OfflineStore extends SQLiteOpenHelper {
         return result;
     }
 
+
+    /** Keep the local invoice and its server reconciliation result for offline history. */
+    public synchronized void recordSyncResult(String operationId, JSONObject result)
+            throws JSONException {
+        try (Cursor cursor = getReadableDatabase().query("records",
+                new String[]{"payload"}, "entity_type=? AND local_id=?",
+                new String[]{"offline_invoices", operationId}, null, null, null)) {
+            if (!cursor.moveToFirst()) return;
+            JSONObject invoice = new JSONObject(OfflineCrypto.decrypt(cursor.getString(0)));
+            JSONObject serverInvoice = result.optJSONObject("invoice");
+            invoice.put("sync_status", result.optString("status", "committed"));
+            if (serverInvoice != null) {
+                invoice.put("server_invoice_id", serverInvoice.optInt("id", 0));
+                invoice.put("server_invoice_number", serverInvoice.optString("invoice_number", ""));
+            }
+            if (result.has("conflict") && !result.isNull("conflict")) {
+                invoice.put("sync_conflict", result.getJSONObject("conflict"));
+            }
+            ContentValues values = new ContentValues();
+            values.put("payload", OfflineCrypto.encrypt(invoice.toString()));
+            values.put("updated_at", System.currentTimeMillis());
+            getWritableDatabase().update("records", values,
+                "entity_type=? AND local_id=?", new String[]{"offline_invoices", operationId});
+        }
+    }
+
     public synchronized void markAcknowledged(String operationId) {
         getWritableDatabase().delete("outbox", "operation_id=?",
             new String[]{operationId});
