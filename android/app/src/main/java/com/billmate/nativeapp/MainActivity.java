@@ -69,6 +69,14 @@ public final class MainActivity extends FragmentActivity {
     private int keyboardGeneration;
     private WebView tehseenCaptureWeb;
     private final Handler tehseenHandler = new Handler(Looper.getMainLooper());
+    private final Handler offlineSyncHandler = new Handler(Looper.getMainLooper());
+    private final Runnable offlineSnapshotRefresh = new Runnable() {
+        @Override public void run() {
+            if (activityResumed) maybeRefreshOfflineSnapshot();
+            offlineSyncHandler.postDelayed(this, 300000L);
+        }
+    };
+
     private JavaScriptReplyProxy tehseenReply;
     private String tehseenRequestId;
     private boolean tehseenCaptureBusy;
@@ -1258,6 +1266,9 @@ public final class MainActivity extends FragmentActivity {
     @Override protected void onResume() {
         super.onResume();
         activityResumed = true;
+        offlineSyncHandler.removeCallbacks(offlineSnapshotRefresh);
+        maybeRefreshOfflineSnapshot();
+        offlineSyncHandler.postDelayed(offlineSnapshotRefresh, 300000L);
         if (hasWindowFocus()) notifyBillingKeyboard("billmate:app-resume");
     }
 
@@ -1265,6 +1276,7 @@ public final class MainActivity extends FragmentActivity {
         keyboardGeneration++;
         notifyBillingKeyboard("billmate:app-pause");
         activityResumed = false;
+        offlineSyncHandler.removeCallbacks(offlineSnapshotRefresh);
         // WebView may keep cookies in memory for a short time. Flush them before
         // the app leaves the foreground so a recent login survives app close.
         CookieManager.getInstance().flush();
@@ -1273,6 +1285,7 @@ public final class MainActivity extends FragmentActivity {
 
     @Override protected void onDestroy() {
         if (biometricVault != null) biometricVault.cancel();
+        offlineSyncHandler.removeCallbacks(offlineSnapshotRefresh);
         CookieManager.getInstance().flush();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         worker.shutdown();
