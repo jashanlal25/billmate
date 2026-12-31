@@ -1862,6 +1862,33 @@ async function _guestSave(isDraft){
   }
 }
 
+
+async function _queueOfflineNativeInvoice(payload){
+  const bridge=window.BillMateNativeOffline;
+  if(!bridge||typeof bridge.postMessage!=='function')throw new Error('Offline storage is unavailable in this app.');
+  const invoice={
+    ...payload,
+    invoice_date:new Date().toISOString().split('T')[0],
+    customer_name:payload.customer_name||'Walk-in',
+    previous_balance:customer?Number(customer.balance||0):0,
+    subtotal:lines.reduce((sum,line)=>sum+Number(line.lineNet||0),0),
+    tax_amount:lines.reduce((sum,line)=>sum+Number(line.qty||0)*Number(line.tax||0),0)
+  };
+  invoice.total=Math.max(0,invoice.subtotal+invoice.tax_amount-Number(invoice.discount_amount||0));
+  return await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('Offline save timed out. Please retry.')),10000);
+    bridge.onmessage=(event)=>{
+      clearTimeout(timer);
+      try{
+        const result=JSON.parse(event.data||'{}');
+        if(!result.ok)reject(new Error(result.error||'Could not save offline invoice.'));
+        else resolve(result.invoice);
+      }catch(error){reject(error);}
+    };
+    bridge.postMessage(JSON.stringify({action:'queue_invoice',invoice}));
+  });
+}
+
 async function saveInvoice(){
   if(IS_GUEST){_guestSave(false);return;}
   if(_billSaving){return;}
@@ -1889,19 +1916,29 @@ async function saveInvoice(){
   const hasRecord = !!savedInvoiceId;     // true if we have a draft/edit row to PUT
   const url = hasRecord ? `/api/invoices/${savedInvoiceId}` : '/api/invoices';
   const method = hasRecord ? 'PUT' : 'POST';
-  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-  let inv=await r.json();
+  let r, inv, offlineSaved=false;
+  try{
+    r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    inv=await r.json();
+  }catch(networkError){
+    // Only a new invoice can be queued offline. Edits need the original server
+    // record and are deliberately not converted into a second invoice.
+    if(hasRecord)throw networkError;
+    inv=await _queueOfflineNativeInvoice(payload);
+    r={ok:true};
+    offlineSaved=true;
+  }
   if(r.ok){
     if(inv.status === 'draft'){
       const pr = await fetch(`/api/invoices/${inv.id}/post`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount_paid:payload.amount_paid})});
       if(pr.ok) inv = await pr.json();
     }
-    savedInvoiceId = inv.id;
+    savedInvoiceId = offlineSaved ? null : inv.id;
     lastSavedInv = inv;
     lastSavedIsEdit = isEdit;
     _cacheClear(); // stock changed on the server; never show the previous quantity on the next bill
     document.getElementById('psmTitle').textContent = isEdit ? 'Invoice Updated!' : 'Invoice Saved!';
-    document.getElementById('psmSub').textContent = inv.invoice_number + (inv.customer_name && inv.customer_name!=='Walk-in' ? ' · ' + inv.customer_name : '');
+    document.getElementById('psmSub').textContent = inv.invoice_number + (offlineSaved ? ' · Offline — waiting to sync' : '') + (inv.customer_name && inv.customer_name!=='Walk-in' ? ' · ' + inv.customer_name : '');
     _initPostSaveVendorUI(inv);
     document.getElementById('postSaveModal').classList.add('open');
     closeSummary();
