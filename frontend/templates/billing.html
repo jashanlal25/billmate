@@ -1234,6 +1234,20 @@ if(!_cacheGet()){
 
 // Item search
 let itemTimer, lastQuery='';
+let _nativeItemsCache=null;
+async function _getOfflineCatalog(){
+  if(Array.isArray(_nativeItemsCache))return _nativeItemsCache;
+  const snapshot=await _offlineSnapshot();
+  _nativeItemsCache=snapshot&&Array.isArray(snapshot.items)?snapshot.items:[];
+  return _nativeItemsCache;
+}
+function _filterOfflineCatalog(q){
+  const needle=String(q||'').trim().toLowerCase();
+  if(!needle)return [];
+  return _stockFirst((_nativeItemsCache||[]).filter(item=>
+    !item.historical && ((item.name||'')+' '+(item.code||'')).toLowerCase().includes(needle)
+  )).slice(0,50);
+}
 // Stock belongs to this shop even when its original vendor name is retained.
 // Preserve stock order; rank current vendor offers by discount, then show bill history.
 function _stockFirst(items){
@@ -1253,7 +1267,7 @@ function _stockFirst(items){
 }
 // Instant local filter over the cached catalog (no network).
 function _searchCache(q){
-  const all = _cacheGet();
+  const all = _cacheGet() || _nativeItemsCache;
   if(!all || !all.length) return null;     // no cache yet → caller falls back to server
   const ql = q.toLowerCase();
   const hits = _stockFirst(all.filter(i => ((i.name||'')+' '+(i.code||'')).toLowerCase().includes(ql))).slice(0, 50);
@@ -1264,12 +1278,23 @@ function _searchCache(q){
   return hits;
 }
 async function _fetchItems(q){
-  // Fetch from server (authoritative for stock qty)
-  const [serverItems, billedItems] = await Promise.all([
-    fetch('/api/items?q='+encodeURIComponent(q)).then(r=>r.json()),
-    IS_GUEST ? Promise.resolve([]) : fetch('/api/items/history?q='+encodeURIComponent(q))
-      .then(r=>r.ok?r.json():[]).catch(()=>[])
-  ]);
+  // Fetch from server (authoritative for stock qty) while online. If offline,
+  // use the last authenticated native snapshot without mutating its records.
+  let serverItems, billedItems;
+  try{
+    const results=await Promise.all([
+      fetch('/api/items?q='+encodeURIComponent(q)).then(r=>{if(!r.ok)throw Error('Items unavailable');return r.json();}),
+      IS_GUEST ? Promise.resolve([]) : fetch('/api/items/history?q='+encodeURIComponent(q))
+        .then(r=>r.ok?r.json():[]).catch(()=>[])
+    ]);
+    [serverItems,billedItems]=results;
+  }catch(error){
+    const local=await _getOfflineCatalog();
+    const needle=String(q||'').trim().toLowerCase();
+    return _stockFirst(local.filter(i=>!i.historical&&
+      ((i.name||'')+' '+(i.code||'')).toLowerCase().includes(needle)
+    )).slice(0,50);
+  }
   const keys=new Set(serverItems.map(i=>[i.name,i.code,i.vendor].map(v=>String(v||'').trim().toLowerCase()).join('|')));
   const catalogAndHistory=serverItems.concat(billedItems.filter(i=>{
     const key=[i.name,i.code,i.vendor].map(v=>String(v||'').trim().toLowerCase()).join('|');
@@ -1310,6 +1335,15 @@ async function searchItem(q){
   // 1) Instant: render from the local cache right away (no waiting on the network)
   const cached=_searchCache(q);
   if(cached){ _renderItemDropdown(cached,q); }
+  else if(window.BillMateNativeOffline){
+    // Hydrate the searchable catalog from encrypted native storage on first use.
+    _getOfflineCatalog().then(()=>{
+      if(q===lastQuery){
+        const local=_filterOfflineCatalog(q);
+        _renderItemDropdown(local,q);
+      }
+    }).catch(()=>{});
+  }
   // 2) Background: refresh from server for live stock, debounced. Only repaint if
   //    this is still the latest query (avoids stale results overwriting newer ones).
   itemTimer=setTimeout(async()=>{
