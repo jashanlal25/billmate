@@ -2107,6 +2107,192 @@ def mobile_sync_bootstrap():
     })
 
 
+@app.route('/api/mobile-sync/operations', methods=['POST'])
+def mobile_sync_operations():
+    """Idempotently apply offline invoice creations while preserving M-numbering."""
+    uid = session.get('user_id')
+    if not uid or session.get('is_guest') or session.get('is_superadmin'):
+        return jsonify({'error': 'A normal signed-in BillMate account is required.'}), 401
+    user = User.query.get(uid)
+    if not user or not user.perm_bill or _cfg('invoicing_open', '1') == '0':
+        return jsonify({'error': 'Billing is not permitted for this account.'}), 403
+
+    body = request.get_json(silent=True) or {}
+    operation_id = str(body.get('operation_id') or '').strip()
+    device_id = str(body.get('device_id') or '').strip()
+    operation_type = str(body.get('operation_type') or '').strip()
+    try:
+        device_sequence = int(body.get('device_sequence'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'A valid device sequence is required.'}), 400
+    if (not operation_id or len(operation_id) > 64 or not device_id or len(device_id) > 64
+            or operation_type != 'invoice.create' or device_sequence < 1):
+        return jsonify({'error': 'Invalid offline operation identity or type.'}), 400
+
+    payload = body.get('payload')
+    if not isinstance(payload, dict):
+        return jsonify({'error': 'Offline invoice payload is required.'}), 400
+    try:
+        canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+        payload_hash = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        raw_event_at = str(body.get('event_at') or '')
+        event_at = datetime.fromisoformat(raw_event_at.replace('Z', '+00:00'))
+        if event_at.tzinfo is not None:
+            event_at = event_at.astimezone(timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Invalid offline event timestamp or payload.'}), 400
+
+    existing = MobileSyncOperation.query.filter_by(user_id=uid, operation_id=operation_id).first()
+    if existing:
+        if existing.payload_hash != payload_hash or existing.device_id != device_id:
+            return jsonify({'error': 'Operation ID was already used with different data.'}), 409
+        return jsonify(existing.result or {
+            'operation_id': existing.operation_id, 'status': existing.status,
+            'invoice_id': existing.invoice_id, 'conflict': existing.conflict,
+        }), 200
+
+    duplicate_sequence = MobileSyncOperation.query.filter_by(
+        user_id=uid, device_id=device_id, device_sequence=device_sequence
+    ).first()
+    if duplicate_sequence:
+        return jsonify({'error': 'Device sequence was already used by another operation.',
+                        'operation_id': duplicate_sequence.operation_id}), 409
+
+    invoice_data = payload.get('invoice')
+    if not isinstance(invoice_data, dict):
+        return jsonify({'error': 'Invoice data is missing.'}), 400
+    invoice_number = str(invoice_data.get('invoice_number') or '').strip()
+    if not re.fullmatch(r'M-[0-9]{1,12}', invoice_number):
+        return jsonify({'error': 'Offline invoice number must use the M-number format.'}), 400
+    if Invoice.query.filter_by(invoice_number=invoice_number).first():
+        return jsonify({'error': 'Offline invoice number already exists. Resolve this numbering conflict before retrying.',
+                        'conflict': {'type': 'invoice_number', 'invoice_number': invoice_number}}), 409
+
+    lines_data = invoice_data.get('lines')
+    if not isinstance(lines_data, list) or not lines_data or len(lines_data) > 500:
+        return jsonify({'error': 'Invoice must contain between 1 and 500 lines.'}), 400
+
+    customer_id = invoice_data.get('customer_id') or None
+    customer = None
+    if customer_id:
+        customer = Customer.query.filter_by(id=customer_id, user_id=uid).first()
+        if not customer:
+            return jsonify({'error': 'Offline invoice customer is not available to this account.'}), 400
+
+    item_ids = set()
+    for ld in lines_data:
+        if not isinstance(ld, dict):
+            return jsonify({'error': 'Invalid invoice line.'}), 400
+        if ld.get('item_id'):
+            try:
+                item_ids.add(int(ld['item_id']))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Invalid item reference in invoice.'}), 400
+    locked_items = (_visible_items(uid).filter(Item.id.in_(item_ids)).with_for_update().all()
+                    if item_ids else [])
+    items_map = {item.id: item for item in locked_items}
+    if item_ids - set(items_map):
+        return jsonify({'error': 'One or more offline invoice items are no longer available.'}), 409
+
+    operation = MobileSyncOperation(
+        user_id=uid, device_id=device_id, operation_id=operation_id,
+        device_sequence=device_sequence, operation_type=operation_type,
+        payload_hash=payload_hash, payload=payload, event_at=event_at,
+        received_at=datetime.utcnow(), status='received'
+    )
+    db.session.add(operation)
+    try:
+        db.session.flush()
+    except Exception:
+        db.session.rollback()
+        existing = MobileSyncOperation.query.filter_by(user_id=uid, operation_id=operation_id).first()
+        if existing and existing.payload_hash == payload_hash:
+            return jsonify(existing.result or {'operation_id': operation_id, 'status': existing.status}), 200
+        return jsonify({'error': 'Offline operation identity conflicts with an earlier sync.'}), 409
+
+    invoice = Invoice(
+        user_id=uid, invoice_number=invoice_number, customer_id=customer_id,
+        customer_name_snap=(invoice_data.get('customer_name') or 'Walk-in').strip()[:150],
+        customer_phone_snap=(invoice_data.get('customer_phone') or '').strip()[:30] or None,
+        invoice_date=event_at.date(), notes=str(invoice_data.get('notes') or '').strip(),
+        previous_balance=customer_balance(customer_id, uid) if customer_id else 0,
+    )
+    db.session.add(invoice)
+    db.session.flush()
+
+    stock_conflicts = []
+    for line_data in lines_data:
+        item = items_map.get(int(line_data['item_id'])) if line_data.get('item_id') else None
+        try:
+            qty = float(line_data.get('qty', 1))
+            tp = float(line_data.get('tp', item.tp if item else 0))
+            discount_pct = float(line_data.get('discount_pct', item.discount_pct if item else 0) or 0)
+            tax_pct = float(line_data.get('tax_pct', item.tax_pct if item else 0) or 0)
+            if not all(math.isfinite(v) for v in (qty, tp, discount_pct, tax_pct)) or qty <= 0 or tp < 0 or not 0 <= discount_pct <= 100 or tax_pct < 0:
+                raise ValueError()
+        except (TypeError, ValueError):
+            db.session.rollback()
+            return jsonify({'error': 'Invalid quantity, rate, discount or tax in offline invoice.'}), 400
+
+        line = InvoiceLine(
+            invoice_id=invoice.id, item_id=item.id if item else None,
+            item_name=str(line_data.get('item_name') or (item.name if item else '')).strip()[:200],
+            item_code=str(line_data.get('item_code') or (item.code if item else '')).strip()[:30],
+            qty=qty, tp=tp, discount_pct=discount_pct,
+            bonus_text=str(line_data.get('bonus_text') or '')[:100], tax_pct=tax_pct,
+            rate_source=str(line_data.get('rate_source') or (item.rate_source if item else '') or '')[:50] or None,
+            vendor=str(line_data.get('vendor') or (item.vendor if item else '') or '')[:50] or None,
+            vendor_code=str(line_data.get('vendor_code') or (item.vendor_code if item else '') or '')[:100],
+            vendor_name=str(line_data.get('vendor_name') or (item.vendor_name if item else '') or '')[:300],
+            vendor_list_no=str(line_data.get('vendor_list_no') or (item.vendor_list_no if item else '') or '')[:100],
+            vendor_discount_pct=(line_data.get('vendor_discount_pct')
+                if line_data.get('vendor_discount_pct') not in (None, '') else item.vendor_discount_pct if item else None),
+        )
+        if not line.item_name:
+            db.session.rollback()
+            return jsonify({'error': 'Invoice line is missing an item name.'}), 400
+        line.calculate_line_net()
+        db.session.add(line)
+        if item:
+            stock_before = float(item.qty or 0)
+            stock_after = round(stock_before - qty, 3)
+            if stock_after < 0:
+                stock_conflicts.append({
+                    'item_id': item.id, 'item_name': item.name,
+                    'stock_before_sync': stock_before, 'offline_sold_qty': qty,
+                    'stock_after_sync': stock_after,
+                })
+            item.qty = stock_after
+
+    invoice.discount_amount = float(invoice_data.get('discount_amount', 0) or 0)
+    invoice.recalculate_totals()
+    amount_paid = invoice_data.get('amount_paid')
+    if amount_paid is not None:
+        invoice.amount_paid = round(float(amount_paid or 0), 2)
+        if invoice.amount_paid < 0 or invoice.amount_paid > float(invoice.total):
+            db.session.rollback()
+            return jsonify({'error': 'Invalid amount paid in offline invoice.'}), 400
+        invoice.status = 'posted'
+        if customer:
+            customer.balance = round(float(customer.balance or 0) + float(invoice.total) - invoice.amount_paid, 2)
+
+    db.session.flush()
+    operation.invoice_id = invoice.id
+    operation.status = 'conflict' if stock_conflicts else 'committed'
+    operation.committed_at = datetime.utcnow()
+    operation.conflict = {'type': 'stock_oversell', 'items': stock_conflicts} if stock_conflicts else None
+    result = {
+        'operation_id': operation_id, 'status': operation.status,
+        'invoice': invoice.to_dict(), 'event_at': event_at.isoformat() + 'Z',
+        'received_at': operation.received_at.isoformat() + 'Z',
+        'committed_at': operation.committed_at.isoformat() + 'Z',
+        'conflict': operation.conflict,
+    }
+    operation.result = result
+    db.session.commit()
+    return jsonify(result), 201
+
+
 # ── Items API ─────────────────────────────────────────────────────────────────
 
 @app.route('/api/items', methods=['GET'])
