@@ -62,6 +62,8 @@ public final class MainActivity extends FragmentActivity {
         }
     }
     private boolean busy;
+    private boolean offlineBootstrapInFlight;
+    private long lastOfflineBootstrapAttempt;
     private BiometricVault biometricVault;
     private boolean activityResumed;
     private int keyboardGeneration;
@@ -235,6 +237,7 @@ public final class MainActivity extends FragmentActivity {
                 // closing or backgrounding the APK does not behave like Logout.
                 if (ShareUpload.isTrusted(url)) {
                     CookieManager.getInstance().flush();
+                    maybeRefreshOfflineSnapshot();
                     long remaining = Math.max(0L, 120000L - (android.os.SystemClock.elapsedRealtime() - appOpenedAtElapsedMs));
                     String noticeInit = "if(window.BillMateUpdateNoticeInit)window.BillMateUpdateNoticeInit("
                         + org.json.JSONObject.quote(BuildConfig.VERSION_NAME) + "," + BuildConfig.VERSION_CODE + "," + remaining + ");";
@@ -293,6 +296,55 @@ public final class MainActivity extends FragmentActivity {
             }
     }
 
+
+    /**
+     * Refresh the encrypted local snapshot after an authenticated page load.
+     * A failed/offline request leaves the last good snapshot and outbox untouched.
+     */
+    private void maybeRefreshOfflineSnapshot() {
+        if (offlineBootstrapInFlight) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastOfflineBootstrapAttempt < 300000L) return;
+        String cookie = CookieManager.getInstance().getCookie(ShareUpload.ORIGIN);
+        if (cookie == null || cookie.trim().isEmpty()) return;
+        lastOfflineBootstrapAttempt = now;
+        offlineBootstrapInFlight = true;
+        worker.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                URL url = new URL(ShareUpload.ORIGIN + "/api/mobile-sync/bootstrap");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty("Cookie", cookie);
+                int code = connection.getResponseCode();
+                if (code != HttpURLConnection.HTTP_OK) return;
+                try (InputStream input = connection.getInputStream();
+                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[16384];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                        if (output.size() > 32 * 1024 * 1024) {
+                            throw new IOException("Offline snapshot is too large");
+                        }
+                    }
+                    JSONObject snapshot = new JSONObject(output.toString("UTF-8"));
+                    if (snapshot.optInt("schema_version", 0) != 1) {
+                        throw new IOException("Unsupported offline snapshot version");
+                    }
+                    offlineStore.replaceSnapshot(snapshot);
+                }
+            } catch (Exception ignored) {
+                // Keep the previous complete snapshot; a later online page load retries.
+            } finally {
+                if (connection != null) connection.disconnect();
+                offlineBootstrapInFlight = false;
+            }
+        });
+    }
 
     private void setupTehseenCaptureWeb(FrameLayout parent) {
         // A separate, hidden WebView lets the supplier page render on the phone's
