@@ -2029,6 +2029,84 @@ def delete_category(cid):
     return jsonify({'success': True})
 
 
+# ── Android offline bootstrap snapshot ────────────────────────────────────────
+@app.route('/api/mobile-sync/bootstrap', methods=['GET'])
+def mobile_sync_bootstrap():
+    """Return the signed-in user's initial offline dataset without exposing secrets."""
+    uid = session.get('user_id')
+    if not uid or session.get('is_guest') or session.get('is_superadmin'):
+        return jsonify({'error': 'A normal signed-in BillMate account is required.'}), 401
+
+    user = User.query.get(uid)
+    if not user:
+        session.clear()
+        return jsonify({'error': 'Session expired. Sign in again.'}), 401
+
+    # Keep shared catalogue visibility and per-user overrides identical to billing.
+    items = agent_inventory(uid)
+    customers = []
+    for customer in Customer.query.filter_by(user_id=uid).order_by(Customer.id).all():
+        data = customer.to_dict()
+        data['outstanding'] = customer_balance(customer.id, uid)
+        customers.append(data)
+
+    suppliers = []
+    for supplier in Supplier.query.filter_by(user_id=uid).order_by(Supplier.id).all():
+        data = supplier.to_dict()
+        data['outstanding'] = supplier_balance(supplier.id, uid)
+        suppliers.append(data)
+
+    invoices = [inv.to_dict() for inv in
+        Invoice.query.filter_by(user_id=uid).filter(Invoice.status != 'deleted')
+        .order_by(Invoice.id).all()]
+    purchases = [purchase.to_dict() for purchase in
+        Purchase.query.filter_by(user_id=uid).order_by(Purchase.id).all()]
+    customer_payments = [payment.to_dict() for payment in
+        CustomerPayment.query.filter_by(user_id=uid).order_by(CustomerPayment.id).all()]
+    supplier_payments = [payment.to_dict() for payment in
+        SupplierPayment.query.filter_by(user_id=uid).order_by(SupplierPayment.id).all()]
+    settings = get_user_settings()
+    safe_settings = settings.to_dict() if settings else {}
+
+    # This is a preview only; it does not reserve or consume an online invoice number.
+    next_online = next_invoice_number()
+    try:
+        online_sequence = int(next_online.rsplit('-', 1)[1])
+    except (ValueError, IndexError):
+        online_sequence = 0
+
+    return jsonify({
+        'schema_version': 1,
+        'server_time': datetime.now(timezone.utc).isoformat(),
+        'account_id': uid,
+        'permissions': {
+            'billing': bool(user.perm_bill),
+            'items': bool(user.perm_items),
+            'customers': bool(user.perm_customers),
+            'suppliers': bool(user.perm_suppliers),
+            'purchases': bool(user.perm_purchases),
+        },
+        'numbering': {
+            'next_online_invoice_number': next_online,
+            'last_known_online_sequence': max(0, online_sequence - 1),
+        },
+        'settings': safe_settings,
+        'categories': [category.to_dict() for category in Category.query.order_by(Category.name).all()],
+        'items': items,
+        'customers': customers,
+        'suppliers': suppliers,
+        'invoices': invoices,
+        'purchases': purchases,
+        'customer_payments': customer_payments,
+        'supplier_payments': supplier_payments,
+        'counts': {
+            'items': len(items), 'customers': len(customers), 'suppliers': len(suppliers),
+            'invoices': len(invoices), 'purchases': len(purchases),
+            'customer_payments': len(customer_payments), 'supplier_payments': len(supplier_payments),
+        },
+    })
+
+
 # ── Items API ─────────────────────────────────────────────────────────────────
 
 @app.route('/api/items', methods=['GET'])
