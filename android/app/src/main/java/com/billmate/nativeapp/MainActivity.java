@@ -186,6 +186,35 @@ public final class MainActivity extends FragmentActivity {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     receiveGeneratedFile(message.getData());
                 });
+
+            WebViewCompat.addWebMessageListener(web, "BillMateNativeOffline",
+                Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
+                    try {
+                        JSONObject request = new JSONObject(message.getData());
+                        if (!"queue_invoice".equals(request.optString("action"))) return;
+                        JSONObject invoice = request.optJSONObject("invoice");
+                        if (invoice == null || invoice.optJSONArray("lines") == null
+                                || invoice.optJSONArray("lines").length() == 0) {
+                            reply.postMessage(new JSONObject().put("ok", false)
+                                .put("error", "Invoice data is incomplete").toString());
+                            return;
+                        }
+                        JSONObject queued = offlineStore.enqueueOfflineInvoice(invoice, deviceId);
+                        JSONObject response = new JSONObject();
+                        response.put("ok", true);
+                        response.put("operation_id", queued.optString("operation_id"));
+                        response.put("device_sequence", queued.optLong("device_sequence"));
+                        response.put("invoice", queued.optJSONObject("invoice"));
+                        reply.postMessage(response.toString());
+                        maybeSyncOfflineOutbox();
+                    } catch (Exception error) {
+                        try {
+                            reply.postMessage(new JSONObject().put("ok", false)
+                                .put("error", "Could not save offline invoice locally").toString());
+                        } catch (JSONException ignored) {}
+                    }
+                });
             WebViewCompat.addWebMessageListener(web, "BillMateNativeTehseen",
                 Collections.singleton(ShareUpload.ORIGIN), (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
