@@ -44,11 +44,34 @@ public final class OfflineStore extends SQLiteOpenHelper {
             "state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, " +
             "last_error TEXT)");
         db.execSQL("CREATE INDEX outbox_pending_idx ON outbox(state, event_at, device_sequence)");
-        db.execSQL("INSERT INTO metadata(key,value) VALUES('schema_version','1')");
+        db.execSQL("INSERT INTO metadata(key,value) VALUES('schema_version','2')");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // Future schema upgrades must be additive and preserve unsynced operations.
+        // Version 1 stored JSON as plaintext. Protect existing snapshots and
+        // queued operations in place; never discard unsynced work on upgrade.
+        if (oldVersion < 2) {
+            encryptLegacyPayloads(db, "records");
+            encryptLegacyPayloads(db, "outbox");
+            db.execSQL("UPDATE metadata SET value='2' WHERE key='schema_version'");
+        }
+    }
+
+    private void encryptLegacyPayloads(SQLiteDatabase db, String table) {
+        try (Cursor cursor = db.query(table, new String[]{"rowid", "payload"},
+                null, null, null, null, null)) {
+            while (cursor.moveToNext()) {
+                long rowId = cursor.getLong(0);
+                String payload = cursor.getString(1);
+                if (payload != null && !payload.startsWith("enc1:")) {
+                    ContentValues values = new ContentValues();
+                    values.put("payload", OfflineCrypto.encrypt(payload));
+                    db.update(table, values, "rowid=?", new String[]{Long.toString(rowId)});
+                }
+            }
+        } catch (JSONException error) {
+            throw new IllegalStateException("Could not encrypt existing offline data", error);
+        }
     }
 
     public synchronized void putRecord(String type, String localId, String serverId,
