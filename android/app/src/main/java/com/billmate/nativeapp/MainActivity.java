@@ -192,7 +192,24 @@ public final class MainActivity extends FragmentActivity {
                     if (!mainFrame || !ShareUpload.isTrusted(origin.toString()) || message.getData() == null) return;
                     try {
                         JSONObject request = new JSONObject(message.getData());
-                        if (!"queue_invoice".equals(request.optString("action"))) return;
+                        String action = request.optString("action");
+                        if ("get_snapshot".equals(action)) {
+                            JSONObject snapshot = new JSONObject();
+                            String[] types = {"categories", "items", "customers", "suppliers",
+                                "invoices", "purchases", "customer_payments", "supplier_payments",
+                                "offline_invoices"};
+                            for (String type : types) snapshot.put(type, offlineStore.getRecords(type));
+                            JSONObject settings = new JSONObject();
+                            String rawSettings = offlineStore.getRecords("settings").optJSONObject(0) == null
+                                ? null : offlineStore.getRecords("settings").optJSONObject(0).toString();
+                            if (rawSettings != null) snapshot.put("settings", new JSONObject(rawSettings));
+                            snapshot.put("account_id", offlineStore.getMetadata("account_id") == null
+                                ? "" : offlineStore.getMetadata("account_id"));
+                            reply.postMessage(new JSONObject().put("ok", true)
+                                .put("snapshot", snapshot).toString());
+                            return;
+                        }
+                        if (!"queue_invoice".equals(action)) return;
                         JSONObject invoice = request.optJSONObject("invoice");
                         if (invoice == null || invoice.optJSONArray("lines") == null
                                 || invoice.optJSONArray("lines").length() == 0) {
