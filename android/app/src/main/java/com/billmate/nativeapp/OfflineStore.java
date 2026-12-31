@@ -11,6 +11,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 
 /**
  * Durable private on-device store for offline snapshots and the sync outbox.
@@ -116,7 +118,15 @@ public final class OfflineStore extends SQLiteOpenHelper {
                     numbering.optString("next_online_invoice_number", ""));
             }
             putMetadata("account_id", snapshot.optString("account_id", ""));
-            putMetadata("server_time", snapshot.optString("server_time", ""));
+            String serverTime = snapshot.optString("server_time", "");
+            putMetadata("server_time", serverTime);
+            try {
+                long serverMillis = OffsetDateTime.parse(serverTime).toInstant().toEpochMilli();
+                putMetadata("server_clock_offset_ms",
+                    Long.toString(serverMillis - System.currentTimeMillis()));
+            } catch (DateTimeParseException ignored) {
+                // Keep the previous calibration if a response has an invalid timestamp.
+            }
             putMetadata("snapshot_saved_at", Long.toString(System.currentTimeMillis()));
             db.setTransactionSuccessful();
         } finally {
@@ -195,6 +205,28 @@ public final class OfflineStore extends SQLiteOpenHelper {
         values.put("last_error", error == null ? "Sync failed" : error);
         getWritableDatabase().update("outbox", values, "operation_id=?",
             new String[]{operationId});
+    }
+
+    /** Correct device wall-clock time using the latest server snapshot calibration. */
+    public synchronized long calibratedNow() {
+        long offset = 0L;
+        try { offset = Long.parseLong(getMetadata("server_clock_offset_ms")); }
+        catch (Exception ignored) {}
+        return System.currentTimeMillis() + offset;
+    }
+
+    /** Monotonic sequence persisted per installation for deterministic local ordering. */
+    public synchronized long nextDeviceSequence() {
+        long next = 1L;
+        try { next = Long.parseLong(getMetadata("device_sequence")) + 1L; }
+        catch (Exception ignored) {}
+        putMetadata("device_sequence", Long.toString(next));
+        return next;
+    }
+
+    public synchronized String enqueue(String type, String action, JSONObject payload,
+                                       long eventAt, long capturedAt) throws JSONException {
+        return enqueue(type, action, payload, eventAt, capturedAt, nextDeviceSequence());
     }
 
     public synchronized int pendingCount() {
