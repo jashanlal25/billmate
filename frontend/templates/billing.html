@@ -1917,16 +1917,16 @@ async function saveInvoice(){
   const url = hasRecord ? `/api/invoices/${savedInvoiceId}` : '/api/invoices';
   const method = hasRecord ? 'PUT' : 'POST';
   let r, inv, offlineSaved=false;
-  try{
-    r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    inv=await r.json();
-  }catch(networkError){
-    // Only a new invoice can be queued offline. Edits need the original server
-    // record and are deliberately not converted into a second invoice.
-    if(hasRecord)throw networkError;
+  if(!hasRecord && window.BillMateNativeOffline && navigator.onLine===false){
+    // Queue only when the browser explicitly reports no network. A failed POST
+    // while nominally online may have reached the server before its response was
+    // lost; silently creating an M-invoice then could duplicate a real bill.
     inv=await _queueOfflineNativeInvoice(payload);
     r={ok:true};
     offlineSaved=true;
+  }else{
+    r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    inv=await r.json();
   }
   if(r.ok){
     if(inv.status === 'draft'){
