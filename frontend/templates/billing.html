@@ -1166,6 +1166,18 @@ async function importAgentDraft(id){
 const _CK = `items_cache_{{ session.username or 'guest' }}_supplier2_${new Date().toISOString().split('T')[0]}`;
 function _cacheGet(){ try{ const v=localStorage.getItem(_CK); return v?JSON.parse(v):null; }catch{ return null; } }
 function _cacheSet(d){ try{ localStorage.setItem(_CK,JSON.stringify(d)); }catch{} }
+function _applyOfflineStock(linesToApply){
+  const cached=_cacheGet();
+  if(!Array.isArray(cached))return;
+  const byId=new Map(cached.map(item=>[String(item.id),item]));
+  for(const line of (linesToApply||[])){
+    if(!line.item_id)continue;
+    const item=byId.get(String(line.item_id));
+    if(!item)continue;
+    item.qty=Number(item.qty||0)-Number(line.qty||0);
+  }
+  _cacheSet(cached);
+}
 function _cacheClear(){
   try{
     const prefix=_CK.slice(0,_CK.lastIndexOf('_')+1);
@@ -1936,7 +1948,8 @@ async function saveInvoice(){
     savedInvoiceId = offlineSaved ? null : inv.id;
     lastSavedInv = inv;
     lastSavedIsEdit = isEdit;
-    _cacheClear(); // stock changed on the server; never show the previous quantity on the next bill
+    if(offlineSaved)_applyOfflineStock(payload.lines);
+    else _cacheClear(); // server stock changed; refresh before the next bill
     document.getElementById('psmTitle').textContent = isEdit ? 'Invoice Updated!' : 'Invoice Saved!';
     document.getElementById('psmSub').textContent = inv.invoice_number + (offlineSaved ? ' · Offline — waiting to sync' : '') + (inv.customer_name && inv.customer_name!=='Walk-in' ? ' · ' + inv.customer_name : '');
     _initPostSaveVendorUI(inv);
