@@ -2265,11 +2265,25 @@ def mobile_sync_operations():
                 })
             item.qty = stock_after
 
-    invoice.discount_amount = float(invoice_data.get('discount_amount', 0) or 0)
+    try:
+        discount_amount = float(invoice_data.get('discount_amount', 0) or 0)
+        if not math.isfinite(discount_amount) or discount_amount < 0:
+            raise ValueError()
+        invoice.discount_amount = discount_amount
+    except (TypeError, ValueError):
+        db.session.rollback()
+        return jsonify({'error': 'Invalid invoice discount.'}), 400
     invoice.recalculate_totals()
     amount_paid = invoice_data.get('amount_paid')
     if amount_paid is not None:
-        invoice.amount_paid = round(float(amount_paid or 0), 2)
+        try:
+            paid_value = float(amount_paid or 0)
+            if not math.isfinite(paid_value):
+                raise ValueError()
+            invoice.amount_paid = round(paid_value, 2)
+        except (TypeError, ValueError):
+            db.session.rollback()
+            return jsonify({'error': 'Invalid amount paid in offline invoice.'}), 400
         if invoice.amount_paid < 0 or invoice.amount_paid > float(invoice.total):
             db.session.rollback()
             return jsonify({'error': 'Invalid amount paid in offline invoice.'}), 400
