@@ -2304,7 +2304,21 @@ def mobile_sync_operations():
         'conflict': operation.conflict,
     }
     operation.result = result
-    db.session.commit()
+    try:
+        db.session.commit()
+    except sa.exc.IntegrityError:
+        db.session.rollback()
+        # The invoice number is globally unique. Two devices can independently
+        # choose the same M-number while offline; keep the later operation queued
+        # and return a clear conflict instead of creating duplicate bill numbers.
+        collision = Invoice.query.filter_by(invoice_number=invoice_number).first()
+        if collision:
+            return jsonify({
+                'error': 'Offline invoice number is already in use. This invoice was not synced.',
+                'conflict': {'type': 'invoice_number', 'invoice_number': invoice_number},
+                'operation_id': operation_id,
+            }), 409
+        return jsonify({'error': 'Offline operation conflicted with another saved record.'}), 409
     return jsonify(result), 201
 
 
