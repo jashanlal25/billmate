@@ -565,3 +565,32 @@ class InventoryUpload(db.Model):
     data = db.Column(db.LargeBinary, nullable=False)
     result = db.Column(db.JSON(none_as_null=True))
     expires_at = db.Column(db.DateTime, nullable=False, index=True)
+
+
+class MobileSyncOperation(db.Model):
+    """Idempotency and audit ledger for operations created on an offline device."""
+    __tablename__ = 'mobile_sync_operations'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'),
+                        nullable=False, index=True)
+    device_id = db.Column(db.String(64), nullable=False)
+    operation_id = db.Column(db.String(64), nullable=False)
+    device_sequence = db.Column(db.Integer, nullable=False)
+    operation_type = db.Column(db.String(30), nullable=False)
+    payload_hash = db.Column(db.String(64), nullable=False)
+    payload = db.Column(db.JSON(none_as_null=True), nullable=False)
+    event_at = db.Column(db.DateTime, nullable=False)
+    received_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    committed_at = db.Column(db.DateTime, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='received')
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoices.id'), nullable=True)
+    result = db.Column(db.JSON(none_as_null=True), nullable=True)
+    conflict = db.Column(db.JSON(none_as_null=True), nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'operation_id', name='uq_mobile_sync_user_operation'),
+        db.UniqueConstraint('user_id', 'device_id', 'device_sequence',
+                            name='uq_mobile_sync_device_sequence'),
+        db.Index('ix_mobile_sync_user_status', 'user_id', 'status'),
+    )
