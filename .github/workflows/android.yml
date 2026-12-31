@@ -53,7 +53,7 @@ jobs:
           umask 077
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/billmate-signing.jks"
       - name: Build APK with permanent signing identity
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/build/billmate-native-apk'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/build/billmate-native-apk' || github.ref == 'refs/heads/trial/offline-sync-preview')
         working-directory: android
         env:
           BILLMATE_KEYSTORE_PATH: ${{ runner.temp }}/billmate-signing.jks
@@ -61,6 +61,13 @@ jobs:
           BILLMATE_KEY_ALIAS: ${{ secrets.BILLMATE_ANDROID_KEY_ALIAS }}
           BILLMATE_KEY_PASSWORD: ${{ secrets.BILLMATE_ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
+      - name: Upload signed preview APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/trial/offline-sync-preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BillMate-Native-Preview-Signed
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
       - name: Publish downloadable Android build
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/build/billmate-native-apk'
         env:
