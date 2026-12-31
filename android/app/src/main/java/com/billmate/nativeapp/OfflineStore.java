@@ -18,7 +18,7 @@ import java.util.UUID;
  */
 public final class OfflineStore extends SQLiteOpenHelper {
     private static final String DB_NAME = "billmate_offline.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     public OfflineStore(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -57,7 +57,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
         values.put("entity_type", type);
         values.put("local_id", localId);
         values.put("server_id", serverId);
-        values.put("payload", payload.toString());
+        values.put("payload", OfflineCrypto.encrypt(payload.toString()));
         values.put("updated_at", updatedAt);
         getWritableDatabase().insertWithOnConflict("records", null, values,
             SQLiteDatabase.CONFLICT_REPLACE);
@@ -68,7 +68,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
         try (Cursor cursor = getReadableDatabase().query("records",
                 new String[]{"payload"}, "entity_type=?", new String[]{type},
                 null, null, "local_id")) {
-            while (cursor.moveToNext()) result.put(new JSONObject(cursor.getString(0)));
+            while (cursor.moveToNext()) result.put(new JSONObject(OfflineCrypto.decrypt(cursor.getString(0))));
         }
         return result;
     }
@@ -81,7 +81,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
         values.put("operation_id", operationId);
         values.put("entity_type", type);
         values.put("action", action);
-        values.put("payload", payload.toString());
+        values.put("payload", OfflineCrypto.encrypt(payload.toString()));
         values.put("event_at", eventAt);
         values.put("captured_at", capturedAt);
         values.put("device_sequence", deviceSequence);
@@ -100,7 +100,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
                 row.put("operation_id", cursor.getString(cursor.getColumnIndexOrThrow("operation_id")));
                 row.put("entity_type", cursor.getString(cursor.getColumnIndexOrThrow("entity_type")));
                 row.put("action", cursor.getString(cursor.getColumnIndexOrThrow("action")));
-                row.put("payload", new JSONObject(cursor.getString(cursor.getColumnIndexOrThrow("payload"))));
+                row.put("payload", new JSONObject(OfflineCrypto.decrypt(cursor.getString(cursor.getColumnIndexOrThrow("payload")))));
                 row.put("event_at", cursor.getLong(cursor.getColumnIndexOrThrow("event_at")));
                 row.put("captured_at", cursor.getLong(cursor.getColumnIndexOrThrow("captured_at")));
                 row.put("device_sequence", cursor.getLong(cursor.getColumnIndexOrThrow("device_sequence")));
