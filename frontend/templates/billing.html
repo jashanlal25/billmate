@@ -1077,8 +1077,14 @@ async function toggleCustInvoices(){
 async function custSearchKey(e){
   if(e.key === 'Escape'){
     document.getElementById('custSearch').value = '';
-    const r = await fetch('/api/customers?q=');
-    customers = await r.json();
+    try{
+      const r = await fetch('/api/customers?q=');
+      if(!r.ok)throw Error('Customers unavailable');
+      customers = await r.json();
+    }catch(error){
+      const snapshot=await _offlineSnapshot();
+      customers=snapshot&&Array.isArray(snapshot.customers)?snapshot.customers:[];
+    }
     const dd = document.getElementById('custDropdown');
     if(!customers.length){ dd.classList.remove('open'); return; }
     dd.innerHTML = customers.map(c=>`
