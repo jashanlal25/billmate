@@ -1219,6 +1219,7 @@ public final class MainActivity extends FragmentActivity {
         CookieManager.getInstance().flush();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         worker.shutdown();
+        if (offlineStore != null) offlineStore.close();
         web.destroy();
         if (tehseenTimeout != null) tehseenHandler.removeCallbacks(tehseenTimeout);
         if (tehseenCaptureWeb != null) {
