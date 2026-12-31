@@ -229,6 +229,34 @@ public final class OfflineStore extends SQLiteOpenHelper {
         return enqueue(type, action, payload, eventAt, capturedAt, nextDeviceSequence());
     }
 
+
+    /** Queue a new offline invoice and assign this device's stable M-prefixed number. */
+    public synchronized JSONObject enqueueOfflineInvoice(JSONObject invoice, String deviceId)
+            throws JSONException {
+        long sequence = nextDeviceSequence();
+        long lastOnline = 0L;
+        try { lastOnline = Long.parseLong(getMetadata("last_known_online_sequence")); }
+        catch (Exception ignored) {}
+        long number = Math.max(0L, lastOnline) + sequence;
+        String invoiceNumber = "M-" + number;
+        invoice.put("invoice_number", invoiceNumber);
+        long eventAt = calibratedNow();
+        JSONObject payload = new JSONObject();
+        payload.put("invoice", invoice);
+        String operationId = enqueue("invoice", "create", payload, eventAt,
+            System.currentTimeMillis(), sequence);
+        JSONObject localInvoice = new JSONObject(invoice.toString());
+        localInvoice.put("id", "offline:" + operationId);
+        localInvoice.put("status", "posted");
+        localInvoice.put("offline_operation_id", operationId);
+        putRecord("offline_invoices", operationId, null, localInvoice, eventAt);
+        JSONObject queued = new JSONObject();
+        queued.put("operation_id", operationId);
+        queued.put("device_sequence", sequence);
+        queued.put("invoice", localInvoice);
+        return queued;
+    }
+
     public synchronized int pendingCount() {
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT COUNT(*) FROM outbox WHERE state IN ('pending','retry')", null)) {
