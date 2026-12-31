@@ -1,0 +1,149 @@
+package com.billmate.nativeapp;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.UUID;
+
+/**
+ * Durable private on-device store for offline snapshots and the sync outbox.
+ * It never removes an outbox row until the server acknowledges its operation ID.
+ */
+public final class OfflineStore extends SQLiteOpenHelper {
+    private static final String DB_NAME = "billmate_offline.db";
+    private static final int DB_VERSION = 1;
+
+    public OfflineStore(Context context) {
+        super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
+        setWriteAheadLoggingEnabled(true);
+    }
+
+    @Override public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
+    }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE records (" +
+            "entity_type TEXT NOT NULL, local_id TEXT NOT NULL, server_id TEXT, " +
+            "payload TEXT NOT NULL, updated_at INTEGER NOT NULL, " +
+            "PRIMARY KEY(entity_type, local_id))");
+        db.execSQL("CREATE INDEX records_server_id_idx ON records(entity_type, server_id)");
+        db.execSQL("CREATE TABLE outbox (" +
+            "operation_id TEXT PRIMARY KEY NOT NULL, entity_type TEXT NOT NULL, " +
+            "action TEXT NOT NULL, payload TEXT NOT NULL, event_at INTEGER NOT NULL, " +
+            "captured_at INTEGER NOT NULL, device_sequence INTEGER NOT NULL, " +
+            "state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, " +
+            "last_error TEXT)");
+        db.execSQL("CREATE INDEX outbox_pending_idx ON outbox(state, event_at, device_sequence)");
+        db.execSQL("INSERT INTO metadata(key,value) VALUES('schema_version','1')");
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        // Future schema upgrades must be additive and preserve unsynced operations.
+    }
+
+    public synchronized void putRecord(String type, String localId, String serverId,
+                                       JSONObject payload, long updatedAt) throws JSONException {
+        ContentValues values = new ContentValues();
+        values.put("entity_type", type);
+        values.put("local_id", localId);
+        values.put("server_id", serverId);
+        values.put("payload", payload.toString());
+        values.put("updated_at", updatedAt);
+        getWritableDatabase().insertWithOnConflict("records", null, values,
+            SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public synchronized JSONArray getRecords(String type) throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().query("records",
+                new String[]{"payload"}, "entity_type=?", new String[]{type},
+                null, null, "local_id")) {
+            while (cursor.moveToNext()) result.put(new JSONObject(cursor.getString(0)));
+        }
+        return result;
+    }
+
+    public synchronized String enqueue(String type, String action, JSONObject payload,
+                                       long eventAt, long capturedAt, long deviceSequence)
+            throws JSONException {
+        String operationId = UUID.randomUUID().toString();
+        ContentValues values = new ContentValues();
+        values.put("operation_id", operationId);
+        values.put("entity_type", type);
+        values.put("action", action);
+        values.put("payload", payload.toString());
+        values.put("event_at", eventAt);
+        values.put("captured_at", capturedAt);
+        values.put("device_sequence", deviceSequence);
+        values.put("state", "pending");
+        getWritableDatabase().insertOrThrow("outbox", null, values);
+        return operationId;
+    }
+
+    public synchronized JSONArray getPendingOperations(int limit) throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().query("outbox", null,
+                "state IN ('pending','retry')", null, null, null,
+                "event_at ASC, device_sequence ASC", Integer.toString(Math.max(1, limit)))) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("operation_id", cursor.getString(cursor.getColumnIndexOrThrow("operation_id")));
+                row.put("entity_type", cursor.getString(cursor.getColumnIndexOrThrow("entity_type")));
+                row.put("action", cursor.getString(cursor.getColumnIndexOrThrow("action")));
+                row.put("payload", new JSONObject(cursor.getString(cursor.getColumnIndexOrThrow("payload"))));
+                row.put("event_at", cursor.getLong(cursor.getColumnIndexOrThrow("event_at")));
+                row.put("captured_at", cursor.getLong(cursor.getColumnIndexOrThrow("captured_at")));
+                row.put("device_sequence", cursor.getLong(cursor.getColumnIndexOrThrow("device_sequence")));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    public synchronized void markAcknowledged(String operationId) {
+        getWritableDatabase().delete("outbox", "operation_id=?",
+            new String[]{operationId});
+    }
+
+    public synchronized void markRetry(String operationId, String error) {
+        ContentValues values = new ContentValues();
+        values.put("state", "retry");
+        values.put("attempts", "attempts + 1");
+        values.put("last_error", error == null ? "Sync failed" : error);
+        getWritableDatabase().update("outbox", values, "operation_id=?",
+            new String[]{operationId});
+    }
+
+    public synchronized int pendingCount() {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM outbox WHERE state IN ('pending','retry')", null)) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
+    public synchronized void putMetadata(String key, String value) {
+        ContentValues values = new ContentValues();
+        values.put("key", key);
+        values.put("value", value);
+        getWritableDatabase().insertWithOnConflict("metadata", null, values,
+            SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public synchronized String getMetadata(String key) {
+        try (Cursor cursor = getReadableDatabase().query("metadata",
+                new String[]{"value"}, "key=?", new String[]{key},
+                null, null, null)) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
+        }
+    }
+}
