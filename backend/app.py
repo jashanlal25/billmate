@@ -2284,7 +2284,7 @@ def mobile_sync_operations():
         except (TypeError, ValueError):
             db.session.rollback()
             return jsonify({'error': 'Invalid amount paid in offline invoice.'}), 400
-        if invoice.amount_paid < 0 or invoice.amount_paid > float(invoice.total):
+        if invoice.amount_paid < 0:
             db.session.rollback()
             return jsonify({'error': 'Invalid amount paid in offline invoice.'}), 400
         invoice.status = 'posted'
