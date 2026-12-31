@@ -118,7 +118,7 @@ public final class OfflineStore extends SQLiteOpenHelper {
     public synchronized void markRetry(String operationId, String error) {
         ContentValues values = new ContentValues();
         values.put("state", "retry");
-        values.put("attempts", "attempts + 1");
+        try (Cursor cursor = getReadableDatabase().query("outbox", new String[]{"attempts"}, "operation_id=?", new String[]{operationId}, null, null, null)) { values.put("attempts", cursor.moveToFirst() ? cursor.getInt(0) + 1 : 1); }
         values.put("last_error", error == null ? "Sync failed" : error);
         getWritableDatabase().update("outbox", values, "operation_id=?",
             new String[]{operationId});
